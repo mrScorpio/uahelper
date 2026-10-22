@@ -46,10 +46,12 @@ func main() {
 	cfg := configs.LoadConfig()
 
 	var grpCl pb.UaServiceClient
+	var GrpcWd int32
 	grpcAddr := strings.Split(cfg.NatsAddr, ":")
+	//grpcAddr := strings.Split("localhost:", ":")
 	grpCon, err := grpc.NewClient(grpcAddr[0]+":50005", grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		log.Println(err)
+		log.Println("grpc client:", err)
 	} else {
 		defer grpCon.Close()
 		if grpCon != nil {
@@ -67,7 +69,7 @@ func main() {
 
 	httpAddr := "http://localhost" + cfg.TrPort + "/?zoom=st50_bzk&show=zt504&step=1"
 
-	b, err := tgbot.NewBot(ctx, cfg, MdRd) // бот, в режиме просмотра нил
+	b, err := tgbot.NewBot(ctx, cfg.BotToken, MdRd || !cfg.Bot) // бот, в режиме просмотра нил
 	if err != nil {
 		log.Println(err)
 	}
@@ -153,10 +155,20 @@ func main() {
 			TimestampsToReturn: ua.TimestampsToReturnBoth,
 		}
 
-		err = d.ReadOpcTagList(ctx, cl) // вычитываем параметры с единицами измерения, комментами согласно списку тэгов
+		tags, err := d.ReadOpcTagList(ctx, cl) // вычитываем параметры с единицами измерения, комментами согласно списку тэгов
 		if err != nil {
 			log.Println(err)
 		}
+
+		go func() {
+			grpCtx, grpCancel := context.WithTimeout(ctx, time.Second)
+			GrpcWd++
+			_, err := grpCl.GetData(grpCtx, &pb.SrvRequest{Wd: GrpcWd, Tags: tags})
+			grpCancel()
+			if err != nil {
+				log.Println("send taglist by grpc:", err)
+			}
+		}()
 
 		d.Tag = append(d.Tag, d.NewTag("opcDly", "задержка ответа OPC", d.MinCycle))
 		d.Tag[len(d.Tag)-1].Unit = "мс"
@@ -194,6 +206,7 @@ func main() {
 				log.Println(err)
 			}
 		}
+		grpcBuf := make([]float32, d.GetTagNum())
 
 		spin := false // тэг для фиксации факта наличия вращения
 		fire := false // тэг для фиксации момента розжига
@@ -211,7 +224,8 @@ func main() {
 			defer wg.Done()
 			crTm := time.Now()
 			newTm := crTm
-			sendNats := 0
+			grpcRoutineEnd := true
+
 			//chkReqCnt := 0
 			var chkTm time.Time
 			var crCycleMs, opcRespMs int64
@@ -285,6 +299,8 @@ func main() {
 							}
 							noResp = true
 						}
+					} else {
+						continue
 					}
 
 					for i := range d.Tag {
@@ -315,14 +331,12 @@ func main() {
 										if natsCl != nil {
 											natsCl.OnlineBuf[ind] = v.(float32)
 										}
+										grpcBuf[ind] = v.(float32)
 									}
 									i++
 								}
 							}
 						}
-					}
-					if natsCl != nil {
-						natsCl.TimeBuf = newTm
 					}
 
 					if dbCl != nil {
@@ -340,27 +354,45 @@ func main() {
 						}
 					}
 
-					if natsCl != nil && sendNats > 9 {
-						sendNats = 0
-						err := natsCl.SendCurrent()
-						if err != nil {
-							log.Println(err)
-						}
-					}
-					sendNats++
 					crCycleMs = time.Since(chkTm).Milliseconds()
-					/*if chkReqCnt > 222 {
-						fmt.Println(" =", crCycleMs)
-						chkReqCnt = 0
-					}
-					chkReqCnt++
-					*/
+
 					if crCycleMs > 666 {
 						log.Println("cycle is fucking slow -", crCycleMs, "ms")
 					}
+
 					if crCycleMs < int64(d.MinCycle) {
 						//fmt.Println(" wait", d.MinCycle-int(crCycleMs))
-						time.Sleep(time.Duration(d.MinCycle-int(crCycleMs)) * time.Millisecond) // ждем время минимального цикла
+
+						if natsCl != nil {
+							natsCl.TimeBuf = newTm
+							err := natsCl.SendCurrent()
+							if err != nil {
+								log.Println(err)
+							}
+						}
+
+						if grpCon.GetState() != connectivity.TransientFailure && grpcRoutineEnd {
+							go func() {
+								grpcRoutineEnd = false
+								grpCtx, grpCancel := context.WithTimeout(ctx, time.Second)
+								GrpcWd++
+								_, err := grpCl.GetData(grpCtx, &pb.SrvRequest{Wd: GrpcWd, V: grpcBuf})
+								grpCancel()
+								if err != nil {
+									log.Println(err)
+									time.Sleep(6 * time.Second)
+								}
+								grpcRoutineEnd = true
+							}()
+						}
+
+						fullCycleMs := time.Since(chkTm).Milliseconds()
+
+						if fullCycleMs > 166 {
+							log.Println("sending is fucking slow -", fullCycleMs, "ms")
+						}
+
+						time.Sleep(time.Duration(d.MinCycle-int(fullCycleMs)) * time.Millisecond) // ждем время минимального цикла
 					}
 				}
 			}
@@ -370,7 +402,7 @@ func main() {
 		// рутина отвечает складывание данных в файлы и отрисовку онлайн-тренда
 		go func() {
 			if b != nil {
-				go b.SendToBoss("логер запущен")
+				go b.SendTxt("логер запущен", cfg.BossId)
 			}
 			defer wg.Done()
 			ticker := time.NewTicker(time.Duration(cfg.StoreCycle) * time.Second) // тикер записи файлов
@@ -415,7 +447,7 @@ func main() {
 						d.TripTag = "X3"
 						mes := "раскрутка, смотреть на ingcgt.ru"
 						if b != nil {
-							b.SendTxt(mes)
+							b.SendTxt(mes, cfg.BotChat)
 						}
 						if vkb != nil {
 							err := vkb.B.NewTextMessage(cfg.VkChat, mes).Send()
@@ -429,7 +461,7 @@ func main() {
 						fire = true
 						mes := "есть розжиг"
 						if b != nil {
-							b.SendTxt(mes)
+							b.SendTxt(mes, cfg.BotChat)
 						}
 						if vkb != nil {
 							err := vkb.B.NewTextMessage(cfg.VkChat, mes).Send()
@@ -445,11 +477,11 @@ func main() {
 							log.Println(err)
 						}
 						if b != nil {
-							err := b.SendTxt("вращения нет")
+							err := b.SendTxt("вращения нет", cfg.BotChat)
 							if err != nil {
 								log.Println(err)
 							}
-							err = b.SendArh(buf, filename)
+							err = b.SendArh(buf, filename, cfg.BotChat)
 							if err != nil {
 								log.Println(err)
 							}
@@ -486,7 +518,7 @@ func main() {
 								if first != 0 && prevFirst == 0 {
 									mes, triptag := tripreport.GetFirst(resp) // вычисляем первопричину
 									if b != nil {
-										b.SendTxt(mes) // отправляем в телегу
+										b.SendTxt(mes, cfg.BotChat) // отправляем в телегу
 									}
 									if vkb != nil {
 										err := vkb.B.NewTextMessage(cfg.VkChat, mes).Send()
@@ -500,19 +532,6 @@ func main() {
 								prevFirst = first
 							}
 						}
-					}
-
-					if grpCon.GetState() != connectivity.TransientFailure {
-						go func() {
-							grpCtx, grpCancel := context.WithTimeout(ctx, time.Second)
-							res, err := grpCl.GetData(grpCtx, &pb.SrvRequest{Wd: "1"})
-							grpCancel()
-							if err != nil {
-								log.Println(err)
-							} else {
-								log.Println(res)
-							}
-						}()
 					}
 
 				case <-ticker.C:
@@ -647,7 +666,7 @@ func main() {
 			defer vkb.B.NewTextMessage(cfg.VkBossId, mes).Send()
 		}
 		if b != nil {
-			defer b.SendToBoss(mes)
+			defer b.SendTxt(mes, cfg.BossId)
 		}
 		<-stopSrvSig
 		err := srv.Shutdown(ctx)

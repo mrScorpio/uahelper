@@ -177,9 +177,9 @@ func (at *AllTags) AddT(newT time.Time, w bool) bool {
 	return cut
 }
 
-func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error {
+func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) ([]string, error) {
 	if cl[0] == nil {
-		return nil
+		return nil, nil
 	}
 
 	tagname := []string{}
@@ -187,7 +187,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error 
 
 	tagfile, err := os.Open("tags")
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	scanner := bufio.NewScanner(tagfile)
@@ -212,7 +212,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error 
 
 	for scanner.Scan() {
 		if scanner.Err() != nil {
-			return scanner.Err()
+			return nil, scanner.Err()
 		}
 		c, err := strconv.Atoi(strings.TrimSuffix(scanner.Text(), ":"))
 		if err != nil {
@@ -223,7 +223,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error 
 			if strings.Contains(nextTag, "BZK") && len(cl) > 1 {
 				err := d.Ccs[nextCycle].AddTag("ns=2;s=Application.NVL_" + nextTag + postTag)
 				if err != nil {
-					return err
+					return nil, err
 				}
 				i++
 				continue
@@ -232,7 +232,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error 
 			if strings.Contains(nextTag, "MODBUS") {
 				err := d.Ccs[nextCycle].AddTag(preTag + nextTag)
 				if err != nil {
-					return err
+					return nil, err
 				}
 				i++
 				continue
@@ -240,7 +240,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error 
 
 			err := d.Ccs[nextCycle].AddTag(preTag + nextTag + postTag)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			i++
 		} else {
@@ -275,7 +275,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error 
 		id[i], err = ua.ParseNodeID("ns=1;s=APPLICATION." + v)
 		if err != nil {
 			log.Fatalf("invalid node id: %v", err)
-			return err
+			return nil, err
 		}
 
 		uid[i], err = ua.ParseNodeID("ns=1;s=APPLICATION." + v + ".OUT.VALUE.100")
@@ -284,7 +284,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error 
 		}
 		if err != nil {
 			log.Fatalf("invalid node id: %v", err)
-			return err
+			return nil, err
 		}
 
 		if newTags {
@@ -292,7 +292,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error 
 			descr, err := node[i].Description(ctx)
 			if err != nil {
 				log.Fatalf("try read node %s: %v", id[i], err)
-				return err
+				return nil, err
 			}
 
 			fullTag := strings.Split(v, ".")
@@ -337,7 +337,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) error 
 		}
 	}
 
-	return nil
+	return tagname, nil
 }
 
 func (at *AllTags) ChangeId() error {

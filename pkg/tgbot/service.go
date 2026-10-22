@@ -7,58 +7,48 @@ import (
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
-	"github.com/mrscorpio/uahelper/configs"
 )
 
 type TgBot struct {
-	B   *bot.Bot
-	cfg *configs.Config
+	B *bot.Bot
+	//	cfg *configs.Config
 	ctx context.Context
 }
 
-func NewBot(ctx context.Context, cfg *configs.Config, dontstart bool) (*TgBot, error) {
-	if dontstart || !cfg.Bot {
+func NewBot(ctx context.Context, token string, dontstart bool) (*TgBot, error) {
+	if dontstart {
 		return nil, nil
 	}
 	botOpts := []bot.Option{
 		bot.WithDefaultHandler(handler),
 	}
 
-	b, err := bot.New(cfg.BotToken, botOpts...)
+	b, err := bot.New(token, botOpts...)
 	if err != nil {
 		return nil, err
 	}
 	go b.Start(ctx)
-	return &TgBot{b, cfg, ctx}, nil
+	return &TgBot{b, ctx}, nil
 }
 
-func (mybot *TgBot) SendTxt(txt string) error {
-	_, err := mybot.B.SendMessage(mybot.ctx, &bot.SendMessageParams{ChatID: mybot.cfg.BotChat, Text: txt})
+func (mybot *TgBot) SendTxt(txt string, chatId string) error {
+	_, err := mybot.B.SendMessage(mybot.ctx, &bot.SendMessageParams{ChatID: chatId, Text: txt})
 	if err != nil {
 		return err
 	}
 	return nil
 }
 
-func (mybot *TgBot) SendArh(buf *bytes.Buffer, filename string) error {
+func (mybot *TgBot) SendArh(buf *bytes.Buffer, filename string, chatId string) error {
 	if buf == nil {
 		return fmt.Errorf("buf is nil, nothing to send by tgbot")
 	}
 	prms := &bot.SendDocumentParams{
-		ChatID:   mybot.cfg.BotChat,
+		ChatID:   chatId,
 		Document: &models.InputFileUpload{Filename: filename, Data: bytes.NewReader(buf.Bytes())},
-		Caption:  "прога для просмотра: " + mybot.cfg.ViewerUrl,
 	}
 	_, err := mybot.B.SendDocument(mybot.ctx, prms)
 
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func (mybot *TgBot) SendToBoss(txt string) error {
-	_, err := mybot.B.SendMessage(mybot.ctx, &bot.SendMessageParams{ChatID: mybot.cfg.BossId, Text: txt})
 	if err != nil {
 		return err
 	}

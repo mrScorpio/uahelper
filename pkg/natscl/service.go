@@ -53,8 +53,10 @@ func (nc *NatsCl) SendCurrent() error {
 	head.Set("crtm", nc.TimeBuf.Format("2006-01-02 15:04:05.000"))
 	msg.Header = head
 	err = nc.C.PublishMsg(&msg)
-
 	if err != nil {
+		if err.Error() == "nats: connection closed" {
+			err = nc.C.ForceReconnect()
+		}
 		return err
 	}
 	return nil
