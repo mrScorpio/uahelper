@@ -225,6 +225,7 @@ func main() {
 			crTm := time.Now()
 			newTm := crTm
 			grpcRoutineEnd := true
+			gRpcOk := false
 
 			//chkReqCnt := 0
 			var chkTm time.Time
@@ -376,11 +377,25 @@ func main() {
 								grpcRoutineEnd = false
 								grpCtx, grpCancel := context.WithTimeout(ctx, time.Second)
 								GrpcWd++
-								_, err := grpCl.GetData(grpCtx, &pb.SrvRequest{Wd: GrpcWd, V: grpcBuf})
+								wdAns, err := grpCl.GetData(grpCtx, &pb.SrvRequest{Wd: GrpcWd, V: grpcBuf, Tm: newTm.Format("2006-01-02 15:04:05.000 -07")})
 								grpCancel()
+
 								if err != nil {
 									log.Println(err)
+
+									if vkb != nil && gRpcOk {
+										err := vkb.B.NewTextMessage(cfg.VkBossId, "uachecker is not accesible").Send()
+										if err != nil {
+											log.Println(err)
+										}
+										gRpcOk = false
+									}
+
 									time.Sleep(6 * time.Second)
+								} else {
+									if wdAns.Wd == GrpcWd+66 {
+										gRpcOk = true
+									}
 								}
 								grpcRoutineEnd = true
 							}()
@@ -404,6 +419,14 @@ func main() {
 			if b != nil {
 				go b.SendTxt("логер запущен", cfg.BossId)
 			}
+
+			grpCtx, grpCancel := context.WithTimeout(ctx, time.Second)
+			_, err := grpCl.SendTg(grpCtx, &pb.ToTelegram{Mes: "логер запущен", ChatId: cfg.BossId})
+			grpCancel()
+			if err != nil {
+				log.Println(err)
+			}
+
 			defer wg.Done()
 			ticker := time.NewTicker(time.Duration(cfg.StoreCycle) * time.Second) // тикер записи файлов
 			chkSpin := time.NewTicker(3 * time.Second)                            // тикер для проверки оборотов
@@ -445,10 +468,19 @@ func main() {
 						d.Clean()
 						d.TripTM = time.Now().Add(time.Duration(66666) * time.Hour) // типа трип когда-то случится
 						d.TripTag = "X3"
+
 						mes := "раскрутка, смотреть на ingcgt.ru"
 						if b != nil {
 							b.SendTxt(mes, cfg.BotChat)
 						}
+
+						grpCtx, grpCancel := context.WithTimeout(ctx, time.Second)
+						_, err := grpCl.SendTg(grpCtx, &pb.ToTelegram{Mes: mes, ChatId: cfg.BotChat})
+						grpCancel()
+						if err != nil {
+							log.Println(err)
+						}
+
 						if vkb != nil {
 							err := vkb.B.NewTextMessage(cfg.VkChat, mes).Send()
 							if err != nil {
@@ -462,6 +494,12 @@ func main() {
 						mes := "есть розжиг"
 						if b != nil {
 							b.SendTxt(mes, cfg.BotChat)
+						}
+						grpCtx, grpCancel := context.WithTimeout(ctx, time.Second)
+						_, err := grpCl.SendTg(grpCtx, &pb.ToTelegram{Mes: mes, ChatId: cfg.BotChat})
+						grpCancel()
+						if err != nil {
+							log.Println(err)
 						}
 						if vkb != nil {
 							err := vkb.B.NewTextMessage(cfg.VkChat, mes).Send()
@@ -485,6 +523,12 @@ func main() {
 							if err != nil {
 								log.Println(err)
 							}
+						}
+						grpCtx, grpCancel := context.WithTimeout(ctx, time.Second)
+						_, err = grpCl.SendTg(grpCtx, &pb.ToTelegram{Mes: "вращения нет", ChatId: cfg.BotChat})
+						grpCancel()
+						if err != nil {
+							log.Println(err)
 						}
 						if vkb != nil {
 							err := vkb.B.NewTextMessage(cfg.VkChat, "вращения нет").Send()
@@ -519,6 +563,12 @@ func main() {
 									mes, triptag := tripreport.GetFirst(resp) // вычисляем первопричину
 									if b != nil {
 										b.SendTxt(mes, cfg.BotChat) // отправляем в телегу
+									}
+									grpCtx, grpCancel := context.WithTimeout(ctx, time.Second)
+									_, err := grpCl.SendTg(grpCtx, &pb.ToTelegram{Mes: mes, ChatId: cfg.BotChat})
+									grpCancel()
+									if err != nil {
+										log.Println(err)
 									}
 									if vkb != nil {
 										err := vkb.B.NewTextMessage(cfg.VkChat, mes).Send()
