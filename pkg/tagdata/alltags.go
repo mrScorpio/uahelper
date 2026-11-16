@@ -296,11 +296,11 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) ([]str
 			}
 
 			fullTag := strings.Split(v, ".")
-			if len(fullTag) > 1 {
-				d.Tag[i] = d.NewTag(fullTag[1], descr.Text, cycle[i])
-			} else {
-				d.Tag[i] = d.NewTag(v, descr.Text, cycle[i])
-			}
+			//if len(fullTag) > 1 {
+			d.Tag[i] = d.NewTag(fullTag[len(fullTag)-1], descr.Text, cycle[i])
+			//} else {
+			//	d.Tag[i] = d.NewTag(v, descr.Text, cycle[i])
+			//}
 		}
 
 		unitsToRead[i].NodeID = uid[i]
