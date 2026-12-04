@@ -37,7 +37,12 @@ import (
 	pb "uadata"
 )
 
-const MdRd bool = false // для выбора перед компиляцией - логер 0 или вьюер 1
+const (
+	MdRd     bool    = false // для выбора перед компиляцией - логер 0 или вьюер 1
+	rpmBegin float32 = 666.6
+	rpmFire  float32 = 6666.6
+	rpmEnd   float32 = 6.6
+)
 
 func main() {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -463,7 +468,7 @@ func main() {
 						curRpm = d.Tag[rpmInd].V[len(d.Tag[rpmInd].V)-1] // если нашли тэг оборотов, то зачитываем его
 					}
 					// момент запуска с очисткой данных
-					if !spin && curRpm > 666.666 {
+					if !spin && curRpm > rpmBegin {
 						spin = true
 						d.Clean()
 						d.TripTM = time.Now().Add(time.Duration(66666) * time.Hour) // типа трип когда-то случится
@@ -489,7 +494,7 @@ func main() {
 						}
 					}
 					// момент розжига
-					if !fire && curRpm > 5222.222 {
+					if !fire && curRpm > rpmFire {
 						fire = true
 						mes := "есть розжиг"
 						if b != nil {
@@ -509,7 +514,7 @@ func main() {
 						}
 					}
 					// момент останова с записью файла и отправкой через бота
-					if spin && curRpm < 6.6 {
+					if spin && curRpm < rpmEnd {
 						buf, filename, err := repository.StoreData(d, arhDirName, false)
 						if err != nil {
 							log.Println(err)
