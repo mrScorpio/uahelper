@@ -19,6 +19,7 @@ export default function Home() {
   const [readings, setReadings] = useState<Array<Reading | null>>(Array(fieldCount).fill(null));
   const [tagNames, setTagNames] = useState<Record<number, string>>({});
   const [dialogField, setDialogField] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [choice, setChoice] = useState("0");
   const [error, setError] = useState("");
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
@@ -29,14 +30,14 @@ export default function Home() {
       const savedPositions = localStorage.getItem("uahelper.positions");
       if (savedIndices) {
         const parsed = JSON.parse(savedIndices) as unknown;
-        if (Array.isArray(parsed) && parsed.length === fieldCount && parsed.every((v) => Number.isInteger(v) && v >= 0)) setIndices(parsed);
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((v) => Number.isInteger(v) && v >= 0)) setIndices(parsed);
       } else {
         const oldIndex = Number(localStorage.getItem("uahelper.tagIndex"));
         if (Number.isInteger(oldIndex) && oldIndex >= 0) setIndices((current) => current.map((value, i) => i === 0 ? oldIndex : value));
       }
       if (savedPositions) {
         const parsed = JSON.parse(savedPositions) as unknown;
-        if (Array.isArray(parsed) && parsed.length === fieldCount && parsed.every((v) => v && Number.isFinite(v.x) && Number.isFinite(v.y))) setPositions(parsed);
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((v) => v && Number.isFinite(v.x) && Number.isFinite(v.y))) setPositions(parsed);
       }
     } catch { /* Ignore malformed browser preferences. */ }
     setPreferencesLoaded(true);
@@ -125,8 +126,26 @@ export default function Home() {
     }
   };
 
+  const addField = () => {
+    setIndices((current) => [...current, 0]);
+    setPositions((current) => [...current, { x: 0.025, y: 0.025 + (current.length % 10) * 0.09 }]);
+    setMenuOpen(false);
+  };
+
+  const enterFullscreen = () => {
+    if (!document.fullscreenElement) void document.documentElement.requestFullscreen();
+    setMenuOpen(false);
+  };
+
   return <main className="viewport">
     <div className="canvas" ref={canvasRef}>
+      <div className="canvas-menu">
+        <button className="menu-trigger" type="button" aria-label="Открыть меню" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>☰</button>
+        {menuOpen && <div className="menu-items" role="menu">
+          <button type="button" role="menuitem" onClick={addField}>Добавить датчик</button>
+          <button type="button" role="menuitem" onClick={enterFullscreen}>Фуллскрин</button>
+        </div>}
+      </div>
       {indices.map((_, field) => <div key={field} className="value-field" style={{ left: `${positions[field].x * 100}%`, top: `${positions[field].y * 100}%` }}
         onPointerDown={(event) => beginDrag(field, event)} onPointerMove={(event) => moveField(field, event)}
         onPointerUp={() => { dragOffsets.current[field] = null; }}
