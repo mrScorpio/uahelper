@@ -206,7 +206,7 @@ export default function Home() {
   };
 
   return <main className="viewport">
-    <div className="canvas" ref={canvasRef}>
+    <div className="canvas">
       <div className="canvas-menu">
         <button className="menu-trigger" type="button" aria-label="Открыть меню" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>☰</button>
         {menuOpen && <div className="menu-items" role="menu">
@@ -214,6 +214,7 @@ export default function Home() {
           <button type="button" role="menuitem" onClick={enterFullscreen}>Фуллскрин</button>
         </div>}
       </div>
+      <div className="base-area" ref={canvasRef}>
       {indices.map((_, field) => <div key={field} className="value-field" style={{ left: `${positions[field].x * 100}%`, top: `${positions[field].y * 100}%` }}
         onPointerDown={(event) => beginDrag(field, event)} onPointerMove={(event) => moveField(field, event)}
         onPointerUp={() => { dragOffsets.current[field] = null; }}
@@ -235,6 +236,7 @@ export default function Home() {
         <span>{readings[field]?.value === null || readings[field]?.value === undefined ? "—" : readings[field].value}</span>
         {readings[field]?.unit && <small>{readings[field]?.unit}</small>}
       </div>)}
+      </div>
     </div>
     {error && <div className="status" role="status">Нет связи с API: {error}</div>}
     {dialogs.map((dialog) => <section key={dialog.id}
