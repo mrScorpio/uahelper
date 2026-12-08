@@ -1,24 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type Tag = { index: number; name: string; description: string; unit: string };
 type Reading = { index: number; name: string; value: number | null; unit: string };
 type Position = { x: number; y: number };
+type TagDialog = { id: number; field: number; description: string; position: Position; choice: string };
 
 const fieldCount = 10;
 const defaultPositions = Array.from({ length: fieldCount }, (_, i) => ({ x: 0.025, y: 0.025 + i * 0.09 }));
 
 export default function Home() {
   const canvasRef = useRef<HTMLDivElement>(null);
+  const dialogRefs = useRef(new Map<number, HTMLElement>());
   const dragOffsets = useRef<Array<Position | null>>(Array(fieldCount).fill(null));
   const dragged = useRef(Array(fieldCount).fill(false));
+  const dialogDragOffsets = useRef(new Map<number, Position>());
   const [tags, setTags] = useState<Tag[]>([]);
   const [indices, setIndices] = useState(Array.from({ length: fieldCount }, (_, i) => i));
   const [positions, setPositions] = useState(defaultPositions);
   const [readings, setReadings] = useState<Array<Reading | null>>(Array(fieldCount).fill(null));
   const [tagNames, setTagNames] = useState<Record<number, string>>({});
-  const [dialogField, setDialogField] = useState<number | null>(null);
+  const [dialogs, setDialogs] = useState<TagDialog[]>([]);
+  const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [choice, setChoice] = useState("0");
   const [error, setError] = useState("");
@@ -26,6 +30,20 @@ export default function Home() {
   const serverSettings = useRef("");
   const localSettingsChanged = useRef(false);
   const settingsSaveQueue = useRef(Promise.resolve());
+  const nextDialogID = useRef(0);
+
+  useLayoutEffect(() => {
+    setDialogs((current) => current.map((dialog) => {
+      const element = dialogRefs.current.get(dialog.id);
+      if (!element) return dialog;
+      const bounds = element.getBoundingClientRect();
+      const position = {
+        x: Math.max(0, Math.min(dialog.position.x, window.innerWidth - bounds.width)),
+        y: Math.max(0, Math.min(dialog.position.y, window.innerHeight - bounds.height)),
+      };
+      return position.x === dialog.position.x && position.y === dialog.position.y ? dialog : { ...dialog, position };
+    }));
+  }, [dialogs.length]);
 
   useEffect(() => {
     let cancelled = false;
@@ -142,12 +160,23 @@ export default function Home() {
     })));
   }, []);
 
-  const changeTag = () => {
-    const next = Number(choice);
-    if (dialogField !== null && Number.isInteger(next) && tags.some((tag) => tag.index === next)) {
-      setIndices((current) => current.map((value, i) => i === dialogField ? next : value));
-      setDialogField(null);
+  const changeTag = (dialog: TagDialog) => {
+    const next = Number(dialog.choice);
+    if (Number.isInteger(next) && tags.some((tag) => tag.index === next)) {
+      setIndices((current) => current.map((value, i) => i === dialog.field ? next : value));
+      closeDialog(dialog.id);
     }
+  };
+
+  const closeDialog = (id: number) => setDialogs((current) => current.filter((dialog) => dialog.id !== id));
+
+  const removeField = (dialog: TagDialog) => {
+    if (indices.length <= 1) return;
+    setIndices((current) => current.filter((_, index) => index !== dialog.field));
+    setPositions((current) => current.filter((_, index) => index !== dialog.field));
+    setDialogs((current) => current
+      .filter((item) => item.id !== dialog.id && item.field !== dialog.field)
+      .map((item) => item.field > dialog.field ? { ...item, field: item.field - 1 } : item));
   };
 
   const addField = () => {
@@ -159,6 +188,21 @@ export default function Home() {
   const enterFullscreen = () => {
     if (!document.fullscreenElement) void document.documentElement.requestFullscreen();
     setMenuOpen(false);
+  };
+
+  const beginDialogDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const id = Number(event.currentTarget.dataset.dialogId);
+    const bounds = event.currentTarget.parentElement?.getBoundingClientRect();
+    if (!bounds) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dialogDragOffsets.current.set(id, { x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+  };
+
+  const moveDialog = (event: React.PointerEvent<HTMLDivElement>) => {
+    const id = Number(event.currentTarget.dataset.dialogId);
+    const offset = dialogDragOffsets.current.get(id);
+    if (!offset) return;
+    setDialogs((current) => current.map((dialog) => dialog.id === id ? { ...dialog, position: { x: event.clientX - offset.x, y: event.clientY - offset.y } } : dialog));
   };
 
   return <main className="viewport">
@@ -174,10 +218,16 @@ export default function Home() {
         onPointerDown={(event) => beginDrag(field, event)} onPointerMove={(event) => moveField(field, event)}
         onPointerUp={() => { dragOffsets.current[field] = null; }}
         onPointerCancel={() => { dragOffsets.current[field] = null; }}
-        onClick={() => {
+        onClick={(event) => {
           if (!dragged.current[field]) {
-            setChoice(String(indices[field]));
-            setDialogField(field);
+            const id = nextDialogID.current++;
+            setDialogs((current) => [...current, {
+              id,
+              field,
+              description: tags.find((tag) => tag.index === indices[field])?.description ?? "",
+              position: { x: event.clientX + 12, y: event.clientY + 12 },
+              choice: String(indices[field]),
+            }]);
           }
           dragged.current[field] = false;
         }}>
@@ -187,16 +237,34 @@ export default function Home() {
       </div>)}
     </div>
     {error && <div className="status" role="status">Нет связи с API: {error}</div>}
-    {dialogField !== null && <div className="backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialogField(null); }}>
-      <section className="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-        <h1 id="dialog-title">Выбор тега для поля {dialogField + 1}</h1>
-        <label htmlFor="tag-index">Индекс тега</label>
-        <input id="tag-index" type="number" min="0" step="1" value={choice}
-          onChange={(event) => setChoice(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter") changeTag(); }} />
+    {dialogs.map((dialog) => <section key={dialog.id}
+      ref={(element) => { if (element) dialogRefs.current.set(dialog.id, element); else dialogRefs.current.delete(dialog.id); }}
+      className="dialog" role="dialog" aria-modal="false" aria-labelledby={`dialog-title-${dialog.id}`}
+      style={{ left: dialog.position.x, top: dialog.position.y }}>
+      <div className="dialog-header" data-dialog-id={dialog.id} onPointerDown={beginDialogDrag} onPointerMove={moveDialog}
+        onPointerUp={() => dialogDragOffsets.current.delete(dialog.id)} onPointerCancel={() => dialogDragOffsets.current.delete(dialog.id)}>
+        <h1 id={`dialog-title-${dialog.id}`}>{dialog.description || `Выбор тега для поля ${dialog.field + 1}`}</h1>
+        <button className="dialog-close" type="button" aria-label="Закрыть" onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => { event.stopPropagation(); closeDialog(dialog.id); }}>×</button>
+      </div>
+      <div className="actions">
+        <input aria-label="Индекс тега" id={`tag-index-${dialog.id}`} type="number" min="0" step="1" value={dialog.choice}
+          onChange={(event) => setDialogs((current) => current.map((item) => item.id === dialog.id ? { ...item, choice: event.target.value } : item))}
+          onKeyDown={(event) => { if (event.key === "Enter") changeTag(dialog); }} />
+        <button className="primary" onClick={() => changeTag(dialog)}>Выбрать</button>
+        <button className="delete-sensor" onClick={() => setConfirmDeleteDialog(dialog.id)}>Удалить датчик</button>
+      </div>
+    </section>)}
+    {confirmDeleteDialog !== null && <div className="confirm-backdrop">
+      <section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-delete-title">
+        <h2 id="confirm-delete-title">А ты подумал?</h2>
         <div className="actions">
-          <button onClick={() => setDialogField(null)}>Отмена</button>
-          <button className="primary" onClick={changeTag}>Выбрать</button>
+          <button onClick={() => setConfirmDeleteDialog(null)}>Отмена</button>
+          <button className="delete-sensor" onClick={() => {
+            const dialog = dialogs.find((item) => item.id === confirmDeleteDialog);
+            if (dialog) removeField(dialog);
+            setConfirmDeleteDialog(null);
+          }}>Удалить</button>
         </div>
       </section>
     </div>}
