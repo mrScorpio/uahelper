@@ -708,7 +708,7 @@ func main() {
 	// хттп-сервер для отображения трендов
 	srv := http.Server{
 		Addr:    cfg.TrPort,
-		Handler: httpapi.New(cfg).Handler(),
+		Handler: httpapi.New(cfg, d).Handler(),
 	}
 
 	wg.Add(1)
