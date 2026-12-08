@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "UAHelper",
+  title: "ТурбИНГКа",
   description: "Live tag value display",
 };
 
