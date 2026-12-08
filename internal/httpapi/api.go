@@ -14,12 +14,13 @@ import (
 )
 
 type API struct {
-	Cfg  *configs.Config
-	Data *tagdata.AllTags
+	Cfg      *configs.Config
+	Data     *tagdata.AllTags
+	Settings *displaySettingsStore
 }
 
 func New(cfg *configs.Config, data *tagdata.AllTags) *API {
-	return &API{Cfg: cfg, Data: data}
+	return &API{Cfg: cfg, Data: data, Settings: newDisplaySettingsStore("display-settings.json")}
 }
 
 func (a *API) Handler() http.Handler {
@@ -29,6 +30,8 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tags", a.listTags)
 	mux.HandleFunc("GET /api/tags/{index}", a.tagValue)
 	mux.HandleFunc("GET /api/tags/{index}/name", a.tagName)
+	mux.HandleFunc("GET /api/display-settings", a.getDisplaySettings)
+	mux.HandleFunc("PUT /api/display-settings", a.updateDisplaySettings)
 
 	origins := make(map[string]bool)
 	for _, origin := range strings.Split(os.Getenv("FRONTEND_ORIGINS"), ",") {
@@ -44,7 +47,7 @@ func (a *API) Handler() http.Handler {
 		if origins[origin] {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 		}
 		if r.Method == http.MethodOptions {
@@ -53,6 +56,30 @@ func (a *API) Handler() http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func (a *API) getDisplaySettings(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, a.Settings.get())
+}
+
+func (a *API) updateDisplaySettings(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
+	var settings displaySettings
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&settings); err != nil {
+		http.Error(w, "invalid display settings", http.StatusBadRequest)
+		return
+	}
+	if err := validateDisplaySettings(settings); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := a.Settings.save(settings); err != nil {
+		http.Error(w, "failed to save display settings", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, settings)
 }
 
 type tagInfo struct {

@@ -22,36 +22,60 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [choice, setChoice] = useState("0");
   const [error, setError] = useState("");
-  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const serverSettings = useRef("");
+  const localSettingsChanged = useRef(false);
+  const settingsSaveQueue = useRef(Promise.resolve());
 
   useEffect(() => {
-    try {
-      const savedIndices = localStorage.getItem("uahelper.tagIndices");
-      const savedPositions = localStorage.getItem("uahelper.positions");
-      if (savedIndices) {
-        const parsed = JSON.parse(savedIndices) as unknown;
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((v) => Number.isInteger(v) && v >= 0)) setIndices(parsed);
-      } else {
-        const oldIndex = Number(localStorage.getItem("uahelper.tagIndex"));
-        if (Number.isInteger(oldIndex) && oldIndex >= 0) setIndices((current) => current.map((value, i) => i === 0 ? oldIndex : value));
+    let cancelled = false;
+    const loadSettings = async () => {
+      try {
+        const response = await fetch("/api/display-settings", { cache: "no-store" });
+        if (!response.ok) throw new Error(`API returned ${response.status}`);
+        const settings = await response.json() as { indices: number[]; positions: Position[] };
+        if (!Array.isArray(settings.indices) || !Array.isArray(settings.positions) || settings.indices.length === 0 || settings.indices.length !== settings.positions.length) throw new Error("Invalid display settings");
+        const serialized = JSON.stringify(settings);
+        if (!cancelled && !localSettingsChanged.current && serialized !== serverSettings.current) {
+          serverSettings.current = serialized;
+          setIndices(settings.indices);
+          setPositions(settings.positions);
+        }
+        if (!cancelled) setSettingsLoaded(true);
+      } catch (reason: unknown) {
+        if (!cancelled) setError(String(reason));
       }
-      if (savedPositions) {
-        const parsed = JSON.parse(savedPositions) as unknown;
-        if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((v) => v && Number.isFinite(v.x) && Number.isFinite(v.y))) setPositions(parsed);
-      }
-    } catch { /* Ignore malformed browser preferences. */ }
-    setPreferencesLoaded(true);
+    };
+    void loadSettings();
+    const timer = window.setInterval(loadSettings, 10000);
+    return () => { cancelled = true; window.clearInterval(timer); };
   }, []);
 
   useEffect(() => {
-    if (!preferencesLoaded) return;
-    localStorage.setItem("uahelper.tagIndices", JSON.stringify(indices));
-  }, [indices, preferencesLoaded]);
-
-  useEffect(() => {
-    if (!preferencesLoaded) return;
-    localStorage.setItem("uahelper.positions", JSON.stringify(positions));
-  }, [positions, preferencesLoaded]);
+    if (!settingsLoaded) return;
+    const settings = { indices, positions };
+    const serialized = JSON.stringify(settings);
+    if (serialized === serverSettings.current) return;
+    localSettingsChanged.current = true;
+    const timer = window.setTimeout(() => {
+      settingsSaveQueue.current = settingsSaveQueue.current.then(async () => {
+        try {
+          const response = await fetch("/api/display-settings", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: serialized,
+          });
+          if (!response.ok) throw new Error(`API returned ${response.status}`);
+          serverSettings.current = serialized;
+          if (JSON.stringify({ indices, positions }) === serialized) localSettingsChanged.current = false;
+          setError("");
+        } catch (reason: unknown) {
+          setError(String(reason));
+        }
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [indices, positions, settingsLoaded]);
 
   useEffect(() => {
     let cancelled = false;
