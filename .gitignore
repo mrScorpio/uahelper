@@ -8,3 +8,4 @@
 *.der
 *.json
 /echartsjs
+/.agents
