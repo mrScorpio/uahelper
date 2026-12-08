@@ -19,8 +19,8 @@ import (
 	"github.com/gopcua/opcua"
 	"github.com/gopcua/opcua/ua"
 	"github.com/mrscorpio/uahelper/configs"
+	"github.com/mrscorpio/uahelper/internal/httpapi"
 	"github.com/mrscorpio/uahelper/internal/repository"
-	"github.com/mrscorpio/uahelper/internal/trend"
 	"github.com/mrscorpio/uahelper/internal/tripreport"
 	"github.com/mrscorpio/uahelper/internal/ui"
 	"github.com/mrscorpio/uahelper/pkg/modbys"
@@ -64,7 +64,7 @@ func main() {
 		}
 	}
 
-	mux := http.NewServeMux()
+	//mux := http.NewServeMux()
 
 	ui.NewData = make(chan string) //канал для передачи имени файла от уи в бэкенд
 	ui.Cmd = make(chan int)
@@ -118,8 +118,6 @@ func main() {
 	}
 
 	d := new(tagdata.AllTags)
-	var wTime time.Time
-	legSel := make(map[string]bool) // для отключения позиций легенды в трендах
 
 	var wg sync.WaitGroup
 
@@ -647,7 +645,7 @@ func main() {
 		initDataLoad := true
 		for name := range ui.NewData {
 			if MdRd {
-				wTime, err = repository.ReadStored(d, name)
+				_, err = repository.ReadStored(d, name)
 				if initDataLoad {
 					close(ui.DataLoaded)
 					initDataLoad = false
@@ -662,7 +660,7 @@ func main() {
 				if ui.TrendData[*ui.PrevHour] == nil {
 					ui.TrendData[*ui.PrevHour] = new(tagdata.AllTags)
 				}
-				wTime, err = repository.ReadStored(ui.TrendData[*ui.PrevHour], name)
+				_, err = repository.ReadStored(ui.TrendData[*ui.PrevHour], name)
 				ui.Mu.Unlock()
 				ui.DrawChart(cfg)
 			}
@@ -670,12 +668,7 @@ func main() {
 	}()
 	//}
 
-	// хттп-сервер для отображения трендов
-	srv := http.Server{
-		Addr:    cfg.TrPort,
-		Handler: mux,
-	}
-	stopSrvSig := make(chan struct{}) //сигнал остановки сервера
+	stopSrvSig := make(chan struct{}) //сигнал остановки http-сервера
 
 	wg.Add(1)
 	go func() {
@@ -712,6 +705,12 @@ func main() {
 
 	conn, err := net.Dial("tcp", "ya.ru:80")
 
+	// хттп-сервер для отображения трендов
+	srv := http.Server{
+		Addr:    cfg.TrPort,
+		Handler: httpapi.New(cfg, d).Handler(),
+	}
+
 	wg.Add(1)
 	// рутина для отслеживания сигнала остановки сервера
 	go func() {
@@ -735,7 +734,7 @@ func main() {
 	go func() {
 		defer wg.Done()
 
-		mux.Handle("/echart/", trend.View(ui.TrendData, ui.PrevHour, legSel, &wTime))
+		//		mux.Handle("/echart/", trend.View(ui.TrendData, ui.PrevHour, legSel, &wTime))
 		err := srv.ListenAndServe()
 		if err != nil {
 			log.Println(err)
@@ -771,7 +770,7 @@ func main() {
 		if strings.TrimSpace(filename) == "q" { // или команду останова
 			break
 		}
-		wTime, err = repository.ReadStored(d, filename)
+		_, err = repository.ReadStored(d, filename)
 
 		if err != nil {
 			log.Println(err)

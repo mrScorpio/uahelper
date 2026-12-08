@@ -14,7 +14,7 @@ import (
 )
 
 // хэндлер для отрисовки трендов
-func View(md map[int]*tagdata.AllTags, ind *int, legSel map[string]bool, wTime *time.Time) http.HandlerFunc {
+func View(md map[int]*tagdata.AllTags, ind *int, legSel map[string]bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		d := md[*ind]
 		line := charts.NewLine()

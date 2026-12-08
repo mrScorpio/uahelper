@@ -1,0 +1,274 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+type Tag = { index: number; name: string; description: string; unit: string };
+type Reading = { index: number; name: string; value: number | null; unit: string };
+type Position = { x: number; y: number };
+type TagDialog = { id: number; field: number; description: string; position: Position; choice: string };
+
+const fieldCount = 10;
+const defaultPositions = Array.from({ length: fieldCount }, (_, i) => ({ x: 0.025, y: 0.025 + i * 0.09 }));
+
+export default function Home() {
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const dialogRefs = useRef(new Map<number, HTMLElement>());
+  const dragOffsets = useRef<Array<Position | null>>(Array(fieldCount).fill(null));
+  const dragged = useRef(Array(fieldCount).fill(false));
+  const dialogDragOffsets = useRef(new Map<number, Position>());
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [indices, setIndices] = useState(Array.from({ length: fieldCount }, (_, i) => i));
+  const [positions, setPositions] = useState(defaultPositions);
+  const [readings, setReadings] = useState<Array<Reading | null>>(Array(fieldCount).fill(null));
+  const [tagNames, setTagNames] = useState<Record<number, string>>({});
+  const [dialogs, setDialogs] = useState<TagDialog[]>([]);
+  const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [choice, setChoice] = useState("0");
+  const [error, setError] = useState("");
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const serverSettings = useRef("");
+  const localSettingsChanged = useRef(false);
+  const settingsSaveQueue = useRef(Promise.resolve());
+  const nextDialogID = useRef(0);
+
+  useLayoutEffect(() => {
+    setDialogs((current) => current.map((dialog) => {
+      const element = dialogRefs.current.get(dialog.id);
+      if (!element) return dialog;
+      const bounds = element.getBoundingClientRect();
+      const position = {
+        x: Math.max(0, Math.min(dialog.position.x, window.innerWidth - bounds.width)),
+        y: Math.max(0, Math.min(dialog.position.y, window.innerHeight - bounds.height)),
+      };
+      return position.x === dialog.position.x && position.y === dialog.position.y ? dialog : { ...dialog, position };
+    }));
+  }, [dialogs.length]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadSettings = async () => {
+      try {
+        const response = await fetch("/api/display-settings", { cache: "no-store" });
+        if (!response.ok) throw new Error(`API returned ${response.status}`);
+        const settings = await response.json() as { indices: number[]; positions: Position[] };
+        if (!Array.isArray(settings.indices) || !Array.isArray(settings.positions) || settings.indices.length === 0 || settings.indices.length !== settings.positions.length) throw new Error("Invalid display settings");
+        const serialized = JSON.stringify(settings);
+        if (!cancelled && !localSettingsChanged.current && serialized !== serverSettings.current) {
+          serverSettings.current = serialized;
+          setIndices(settings.indices);
+          setPositions(settings.positions);
+        }
+        if (!cancelled) setSettingsLoaded(true);
+      } catch (reason: unknown) {
+        if (!cancelled) setError(String(reason));
+      }
+    };
+    void loadSettings();
+    const timer = window.setInterval(loadSettings, 10000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, []);
+
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const settings = { indices, positions };
+    const serialized = JSON.stringify(settings);
+    if (serialized === serverSettings.current) return;
+    localSettingsChanged.current = true;
+    const timer = window.setTimeout(() => {
+      settingsSaveQueue.current = settingsSaveQueue.current.then(async () => {
+        try {
+          const response = await fetch("/api/display-settings", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: serialized,
+          });
+          if (!response.ok) throw new Error(`API returned ${response.status}`);
+          serverSettings.current = serialized;
+          if (JSON.stringify({ indices, positions }) === serialized) localSettingsChanged.current = false;
+          setError("");
+        } catch (reason: unknown) {
+          setError(String(reason));
+        }
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [indices, positions, settingsLoaded]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/tags").then(async (response) => {
+      if (!response.ok) throw new Error(`API returned ${response.status}`);
+      return response.json() as Promise<Tag[]>;
+    }).then((items) => { if (!cancelled) setTags(items); })
+      .catch((reason: unknown) => { if (!cancelled) setError(String(reason)); });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([...new Set(indices)].map((index) =>
+      fetch(`/api/tags/${index}/name`, { cache: "no-store" }).then(async (response) => {
+        if (!response.ok) throw new Error(`API returned ${response.status}`);
+        return response.json() as Promise<{ name: string }>;
+      }).then((item) => [index, item.name] as const)
+    )).then((entries) => {
+      if (!cancelled) setTagNames((current) => ({ ...current, ...Object.fromEntries(entries) }));
+    }).catch((reason: unknown) => { if (!cancelled) setError(String(reason)); });
+    return () => { cancelled = true; };
+  }, [indices]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const update = () => Promise.all(indices.map((index) =>
+      fetch(`/api/tags/${index}`, { cache: "no-store" }).then(async (response) => {
+        if (!response.ok) throw new Error(`API returned ${response.status}`);
+        return response.json() as Promise<Reading>;
+      })
+    )).then((items) => {
+      if (!cancelled) { setReadings(items); setError(""); }
+    }).catch((reason: unknown) => { if (!cancelled) setError(String(reason)); });
+    void update();
+    const timer = window.setInterval(update, 1000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [indices]);
+
+  const beginDrag = useCallback((field: number, event: React.PointerEvent<HTMLDivElement>) => {
+    const bounds = canvasRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragged.current[field] = false;
+    dragOffsets.current[field] = {
+      x: event.clientX - bounds.left - positions[field].x * bounds.width,
+      y: event.clientY - bounds.top - positions[field].y * bounds.height,
+    };
+  }, [positions]);
+
+  const moveField = useCallback((field: number, event: React.PointerEvent<HTMLDivElement>) => {
+    const offset = dragOffsets.current[field];
+    if (!offset) return;
+    if (Math.abs(event.movementX) + Math.abs(event.movementY) > 2) dragged.current[field] = true;
+    const bounds = canvasRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const fieldWidth = event.currentTarget.offsetWidth;
+    const fieldHeight = event.currentTarget.offsetHeight;
+    const x = Math.min(1 - fieldWidth / bounds.width, Math.max(0, (event.clientX - bounds.left - offset.x) / bounds.width));
+    const y = Math.min(1 - fieldHeight / bounds.height, Math.max(0, (event.clientY - bounds.top - offset.y) / bounds.height));
+    setPositions((current) => current.map((position, i) => i !== field ? position : ({
+      x,
+      y,
+    })));
+  }, []);
+
+  const changeTag = (dialog: TagDialog) => {
+    const next = Number(dialog.choice);
+    if (Number.isInteger(next) && tags.some((tag) => tag.index === next)) {
+      setIndices((current) => current.map((value, i) => i === dialog.field ? next : value));
+      closeDialog(dialog.id);
+    }
+  };
+
+  const closeDialog = (id: number) => setDialogs((current) => current.filter((dialog) => dialog.id !== id));
+
+  const removeField = (dialog: TagDialog) => {
+    if (indices.length <= 1) return;
+    setIndices((current) => current.filter((_, index) => index !== dialog.field));
+    setPositions((current) => current.filter((_, index) => index !== dialog.field));
+    setDialogs((current) => current
+      .filter((item) => item.id !== dialog.id && item.field !== dialog.field)
+      .map((item) => item.field > dialog.field ? { ...item, field: item.field - 1 } : item));
+  };
+
+  const addField = () => {
+    setIndices((current) => [...current, 0]);
+    setPositions((current) => [...current, { x: 0.025, y: 0.025 + (current.length % 10) * 0.09 }]);
+    setMenuOpen(false);
+  };
+
+  const enterFullscreen = () => {
+    if (!document.fullscreenElement) void document.documentElement.requestFullscreen();
+    setMenuOpen(false);
+  };
+
+  const beginDialogDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const id = Number(event.currentTarget.dataset.dialogId);
+    const bounds = event.currentTarget.parentElement?.getBoundingClientRect();
+    if (!bounds) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dialogDragOffsets.current.set(id, { x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+  };
+
+  const moveDialog = (event: React.PointerEvent<HTMLDivElement>) => {
+    const id = Number(event.currentTarget.dataset.dialogId);
+    const offset = dialogDragOffsets.current.get(id);
+    if (!offset) return;
+    setDialogs((current) => current.map((dialog) => dialog.id === id ? { ...dialog, position: { x: event.clientX - offset.x, y: event.clientY - offset.y } } : dialog));
+  };
+
+  return <main className="viewport">
+    <div className="canvas">
+      <div className="canvas-menu">
+        <button className="menu-trigger" type="button" aria-label="Открыть меню" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>☰</button>
+        {menuOpen && <div className="menu-items" role="menu">
+          <button type="button" role="menuitem" onClick={addField}>Добавить датчик</button>
+          <button type="button" role="menuitem" onClick={enterFullscreen}>Фуллскрин</button>
+        </div>}
+      </div>
+      <div className="base-area" ref={canvasRef}>
+      {indices.map((_, field) => <div key={field} className="value-field" style={{ left: `${positions[field].x * 100}%`, top: `${positions[field].y * 100}%` }}
+        onPointerDown={(event) => beginDrag(field, event)} onPointerMove={(event) => moveField(field, event)}
+        onPointerUp={() => { dragOffsets.current[field] = null; }}
+        onPointerCancel={() => { dragOffsets.current[field] = null; }}
+        onClick={(event) => {
+          if (!dragged.current[field]) {
+            const id = nextDialogID.current++;
+            setDialogs((current) => [...current, {
+              id,
+              field,
+              description: tags.find((tag) => tag.index === indices[field])?.description ?? "",
+              position: { x: event.clientX + 12, y: event.clientY + 12 },
+              choice: String(indices[field]),
+            }]);
+          }
+          dragged.current[field] = false;
+        }}>
+        <span className="value-field-name">{tagNames[indices[field]] ?? ""}</span>
+        <span>{readings[field]?.value === null || readings[field]?.value === undefined ? "—" : readings[field].value}</span>
+        {readings[field]?.unit && <small>{readings[field]?.unit}</small>}
+      </div>)}
+      </div>
+    </div>
+    {error && <div className="status" role="status">Нет связи с API: {error}</div>}
+    {dialogs.map((dialog) => <section key={dialog.id}
+      ref={(element) => { if (element) dialogRefs.current.set(dialog.id, element); else dialogRefs.current.delete(dialog.id); }}
+      className="dialog" role="dialog" aria-modal="false" aria-labelledby={`dialog-title-${dialog.id}`}
+      style={{ left: dialog.position.x, top: dialog.position.y }}>
+      <div className="dialog-header" data-dialog-id={dialog.id} onPointerDown={beginDialogDrag} onPointerMove={moveDialog}
+        onPointerUp={() => dialogDragOffsets.current.delete(dialog.id)} onPointerCancel={() => dialogDragOffsets.current.delete(dialog.id)}>
+        <h1 id={`dialog-title-${dialog.id}`}>{dialog.description || `Выбор тега для поля ${dialog.field + 1}`}</h1>
+        <button className="dialog-close" type="button" aria-label="Закрыть" onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => { event.stopPropagation(); closeDialog(dialog.id); }}>×</button>
+      </div>
+      <div className="actions">
+        <input aria-label="Индекс тега" id={`tag-index-${dialog.id}`} type="number" min="0" step="1" value={dialog.choice}
+          onChange={(event) => setDialogs((current) => current.map((item) => item.id === dialog.id ? { ...item, choice: event.target.value } : item))}
+          onKeyDown={(event) => { if (event.key === "Enter") changeTag(dialog); }} />
+        <button className="primary" onClick={() => changeTag(dialog)}>Выбрать</button>
+        <button className="delete-sensor" onClick={() => setConfirmDeleteDialog(dialog.id)}>Удалить датчик</button>
+      </div>
+    </section>)}
+    {confirmDeleteDialog !== null && <div className="confirm-backdrop">
+      <section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-delete-title">
+        <h2 id="confirm-delete-title">А ты подумал?</h2>
+        <div className="actions">
+          <button onClick={() => setConfirmDeleteDialog(null)}>Отмена</button>
+          <button className="delete-sensor" onClick={() => {
+            const dialog = dialogs.find((item) => item.id === confirmDeleteDialog);
+            if (dialog) removeField(dialog);
+            setConfirmDeleteDialog(null);
+          }}>Удалить</button>
+        </div>
+      </section>
+    </div>}
+  </main>;
+}
