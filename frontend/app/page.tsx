@@ -9,6 +9,7 @@ type TagDialog = { id: number; field: number; description: string; position: Pos
 
 const fieldCount = 10;
 const defaultPositions = Array.from({ length: fieldCount }, (_, i) => ({ x: 0.025, y: 0.025 + i * 0.09 }));
+const flamePositions = [270, 390, 510, 840, 960];
 
 export default function Home() {
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -215,6 +216,9 @@ export default function Home() {
         </div>}
       </div>
       <div className="base-area" ref={canvasRef}>
+      <div className="flame-layer" aria-hidden="true">
+        {flamePositions.map((y) => <div key={y} className="flame" style={{ top: `${y / 1040 * 100}%` }} />)}
+      </div>
       {indices.map((_, field) => <div key={field} className="value-field" style={{ left: `${positions[field].x * 100}%`, top: `${positions[field].y * 100}%` }}
         onPointerDown={(event) => beginDrag(field, event)} onPointerMove={(event) => moveField(field, event)}
         onPointerUp={() => { dragOffsets.current[field] = null; }}

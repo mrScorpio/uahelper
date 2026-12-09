@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="190" height="50" viewBox="0 0 190 50">
+  <defs>
+    <linearGradient id="outer" x1="100%" y1="50%" x2="0%" y2="50%">
+      <stop offset="0" stop-color="#ffdf78" />
+      <stop offset="0.3" stop-color="#ff9e22" />
+      <stop offset="0.72" stop-color="#f14b1b" stop-opacity="0.9" />
+      <stop offset="1" stop-color="#df3515" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="core" x1="100%" y1="50%" x2="0%" y2="50%">
+      <stop offset="0" stop-color="#fff8c3" />
+      <stop offset="0.5" stop-color="#ffc04a" />
+      <stop offset="1" stop-color="#ff8b24" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <path fill="url(#outer)" d="M 190,25 C 178,15 169,11 153,12 C 138,13 131,7 119,4 C 125,12 116,14 104,12 C 90,10 83,4 72,3 C 80,10 75,14 64,15 C 50,16 42,12 30,10 C 38,16 31,19 14,19 L 0,23 C 16,25 29,26 39,30 C 49,34 44,37 35,40 C 51,39 62,34 76,35 C 88,36 91,40 83,45 C 99,43 108,38 122,38 C 135,39 139,42 136,46 C 150,40 158,37 171,37 C 181,37 186,32 190,25 Z" />
+  <path fill="url(#core)" d="M 190,25 C 179,20 170,18 158,19 C 145,20 139,16 128,15 C 133,19 125,21 115,20 C 101,19 94,16 84,16 C 91,20 84,22 72,23 L 43,24 C 58,27 68,29 82,28 C 94,27 100,30 95,33 C 108,30 118,29 130,30 C 143,31 149,33 160,31 C 173,30 182,29 190,25 Z" />
+</svg>

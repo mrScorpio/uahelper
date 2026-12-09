@@ -48,31 +48,7 @@
        orientation="0,-1"
        id="guide1"
        inkscape:locked="false" /></sodipodi:namedview><defs
-     id="defs26"><style>
-       .flame { transform-box: fill-box; transform-origin: right center; animation: flame-flicker 0.7s ease-in-out infinite alternate; }
-       .flame-2 { animation-delay: -0.2s; animation-duration: 0.8s; }
-       .flame-3 { animation-delay: -0.5s; animation-duration: 0.65s; }
-       .flame-4 { animation-delay: -0.3s; animation-duration: 0.75s; }
-       .flame-5 { animation-delay: -0.6s; animation-duration: 0.85s; }
-       @keyframes flame-flicker {
-         0% { transform: scale(0.92, 0.88); opacity: 0.82; }
-         50% { transform: scale(1, 1); opacity: 1; }
-         100% { transform: scale(0.96, 0.93); opacity: 0.9; }
-       }
-       @media (prefers-reduced-motion: reduce) { .flame { animation: none; } }
-     </style><linearGradient id="flame-outer" x1="100%" y1="50%" x2="0%" y2="50%">
-       <stop offset="0" stop-color="#ffdf78" />
-       <stop offset="0.3" stop-color="#ff9e22" />
-       <stop offset="0.72" stop-color="#f14b1b" stop-opacity="0.9" />
-       <stop offset="1" stop-color="#df3515" stop-opacity="0" />
-     </linearGradient><linearGradient id="flame-core" x1="100%" y1="50%" x2="0%" y2="50%">
-       <stop offset="0" stop-color="#fff8c3" />
-       <stop offset="0.5" stop-color="#ffc04a" />
-       <stop offset="1" stop-color="#ff8b24" stop-opacity="0" />
-     </linearGradient><g id="combustion-flame">
-       <path fill="url(#flame-outer)" d="M 190,25 C 178,15 169,11 153,12 C 138,13 131,7 119,4 C 125,12 116,14 104,12 C 90,10 83,4 72,3 C 80,10 75,14 64,15 C 50,16 42,12 30,10 C 38,16 31,19 14,19 L 0,23 C 16,25 29,26 39,30 C 49,34 44,37 35,40 C 51,39 62,34 76,35 C 88,36 91,40 83,45 C 99,43 108,38 122,38 C 135,39 139,42 136,46 C 150,40 158,37 171,37 C 181,37 186,32 190,25 Z" />
-       <path fill="url(#flame-core)" d="M 190,25 C 179,20 170,18 158,19 C 145,20 139,16 128,15 C 133,19 125,21 115,20 C 101,19 94,16 84,16 C 91,20 84,22 72,23 L 43,24 C 58,27 68,29 82,28 C 94,27 100,30 95,33 C 108,30 118,29 130,30 C 143,31 149,33 160,31 C 173,30 182,29 190,25 Z" />
-     </g><linearGradient
+     id="defs26"><linearGradient
        id="linearGradient38"
        inkscape:collect="always"><stop
          style="stop-color:#45c8a2;stop-opacity:1;"
@@ -3182,13 +3158,7 @@
        id="path31" /><path
        style="display:inline;fill:#5f8bd2;fill-opacity:0.380392;stroke:#878777;stroke-width:2;stroke-linecap:square;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1"
        d="m 781.53316,1020.6268 c -7.81938,-2.7168 -11.14384,-5.7621 -14.50131,-13.2833 l -0.90684,-2.0314 V 890.59801 775.88394 l 0.6476,0.95303 c 0.35618,0.52417 0.91594,1.5598 1.24391,2.3014 0.62235,1.40725 1.60849,5.75303 1.60849,7.08841 0,0.65811 0.0931,0.77323 0.625,0.77323 0.45833,0 0.625,0.13333 0.625,0.5 0,0.4855 0.16666,0.5 5.75,0.5 5.51428,0 5.75,-0.0198 5.75,-0.48262 0,-0.31015 0.20101,-0.51116 0.5625,-0.5625 l 0.5625,-0.0799 0.0647,-13.1875 0.0647,-13.1875 h 1.49779 1.49779 v 62.125 c 0,39.90803 0.0866,62.125 0.24215,62.125 0.13319,0 0.18009,0.16173 0.10423,0.35941 -0.21473,0.55958 1.8515,4.29327 3.1808,5.74774 1.26372,1.38271 3.1045,2.49432 5.82809,3.51948 l 1.64942,0.62084 96.99765,0.002 96.99766,0.002 v -0.50943 c 0,-0.43893 0.0722,-0.47081 0.52141,-0.23037 0.28678,0.15348 0.55171,0.24181 0.58874,0.19629 0.037,-0.0455 2.40178,-4.21713 5.25499,-9.27025 l 5.18767,-9.1875 h 3.8644 3.8645 l -0.078,0.70082 c -0.043,0.38546 -3.2778,6.34796 -7.1884,13.25001 l -7.11012,12.54917 H 892.2024 787.87501 v 0.625 c 0,0.5 -0.125,0.625 -0.625,0.625 h -0.625 v 49.875 c 0,47.3319 0.0223,49.8752 0.4375,49.8788 0.34087,0 0.36257,0.051 0.0982,0.2188 -0.43345,0.2747 -0.24148,0.9275 0.89025,3.0274 1.82493,3.3861 3.53388,4.828 7.56921,6.3865 l 2.22937,0.861 h 96.88772 c 96.76242,0 96.88771,0 96.88771,-0.4988 0,-0.555 0.2578,-0.6428 0.67178,-0.2288 0.34005,0.34 -0.24637,1.288 5.73293,-9.2676 l 5.02972,-8.8792 3.9078,-0.0688 c 3.8889,-0.0685 3.9078,-0.0662 3.9078,0.48521 0,0.30474 -3.2344,6.26909 -7.1875,13.25419 l -7.18753,12.7002 -106.25,-0.01 -106.25,-0.01 z"
-       id="path43" /><g aria-hidden="true">
-       <g transform="translate(816,270)"><use class="flame" xlink:href="#combustion-flame" /></g>
-       <g transform="translate(816,390)"><use class="flame flame-2" xlink:href="#combustion-flame" /></g>
-       <g transform="translate(816,510)"><use class="flame flame-3" xlink:href="#combustion-flame" /></g>
-       <g transform="translate(816,840)"><use class="flame flame-4" xlink:href="#combustion-flame" /></g>
-       <g transform="translate(816,960)"><use class="flame flame-5" xlink:href="#combustion-flame" /></g>
-     </g></g><g
+       id="path43" /></g><g
      inkscape:groupmode="layer"
      id="layer2"
      inkscape:label="turbine"
