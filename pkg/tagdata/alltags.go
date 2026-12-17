@@ -29,15 +29,17 @@ func NewUnit() *UnitData {
 }
 
 type AllTags struct {
-	Tag      []*TagData
-	Unit     map[string]*UnitData
-	Descr    map[string]string
-	Ccs      map[int]*CycleData
-	MinCycle int
-	Tt       []time.Time
-	TripTM   time.Time
-	TripTag  string
-	Mu       sync.RWMutex `json:"-"`
+	Tag        []*TagData
+	Unit       map[string]*UnitData
+	Descr      map[string]string
+	Ccs        map[int]*CycleData
+	MinCycle   int
+	Tt         []time.Time
+	TripTM     time.Time
+	TripTag    string
+	TagCfgList []string
+	SubPrmsReq []*ua.MonitoredItemCreateRequest `json:"-"` // список подписки на параметры
+	Mu         sync.RWMutex                     `json:"-"`
 }
 
 func (at *AllTags) NewTag(name string, dscr string, cycle int) *TagData {
@@ -49,13 +51,14 @@ func (at *AllTags) NewTag(name string, dscr string, cycle int) *TagData {
 	//t := make([]string, 0, 6)
 	//y := make([]opts.LineData, 0, 6666)
 	v := make([]float32, 0, 6666)
+	cfg := make([]float32, len(at.TagCfgList)-1)
 	at.Descr[name] = dscr
 	at.Mu.Lock()
 	defer at.Mu.Unlock()
 	return &TagData{
 		Name: name,
 		Dscr: dscr,
-		//Y:    y,
+		Cfg:  cfg,
 		//T:       t,
 		V:       v,
 		CycleMs: cycle,
@@ -182,6 +185,8 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) ([]str
 		return nil, nil
 	}
 
+	d.TagCfgList = []string{"AH", "AH2", "AL", "AL2", "HYST", "TF", "WH", "WL", "YMAX", "YMIN", "SIGN_CHECK"}
+
 	tagname := []string{}
 	cycle := []int{}
 
@@ -199,17 +204,17 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) ([]str
 	i := 0
 
 	preTag := "ns=1;s=APPLICATION."
-	postTag := ".OUT.VALUE"
+	postTag := ".FACT_VALUE"
 
 	if len(cl) > 1 {
 		if cl[1] != nil {
 			if cl[1].State() == opcua.Connected {
 				preTag = "ns=2;s=Application.GVL_"
-				postTag = ".OUT.VALUE"
+				postTag = ".FACT_VALUE"
 			}
 		}
 	}
-
+	d.SubPrmsReq = make([]*ua.MonitoredItemCreateRequest, 0)
 	for scanner.Scan() {
 		if scanner.Err() != nil {
 			return nil, scanner.Err()
@@ -242,6 +247,11 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) ([]str
 			if err != nil {
 				return nil, err
 			}
+			err = d.AddPrmsSub(preTag+nextTag, i)
+			if err != nil {
+				return nil, err
+			}
+
 			i++
 		} else {
 			nextCycle = c
@@ -256,6 +266,11 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) ([]str
 		}
 	}
 	tagfile.Close()
+
+	err = d.AddSub(ctx, cl)
+	if err != nil {
+		return nil, err
+	}
 
 	id := make([]*ua.NodeID, len(tagname))
 	uid := make([]*ua.NodeID, len(tagname))
@@ -381,4 +396,72 @@ func (at *AllTags) CopyData(mul int) (*AllTags, error) {
 		d.Tt = append(d.Tt, at.Tt[j])
 	}
 	return d, nil
+}
+
+func (at *AllTags) AddPrmsSub(tagname string, ainum int) error {
+	for i, v := range at.TagCfgList {
+		confId, err := ua.ParseNodeID(tagname + ".CONFIG." + v)
+		if err != nil {
+			return err
+		}
+		at.SubPrmsReq = append(at.SubPrmsReq, opcua.NewMonitoredItemCreateRequestWithDefaults(confId, ua.AttributeIDValue, uint32(ainum*len(at.TagCfgList)+i)))
+	}
+	return nil
+}
+
+func (at *AllTags) AddSub(ctx context.Context, cl []*opcua.Client) error {
+	chkCh := make(chan *opcua.PublishNotificationData)
+
+	sub, err := cl[0].Subscribe(ctx, &opcua.SubscriptionParameters{Interval: 6 * time.Second}, chkCh)
+	if err != nil {
+		return err
+	}
+
+	res, err := sub.Monitor(ctx, ua.TimestampsToReturnServer, at.SubPrmsReq...)
+
+	if err != nil {
+		return err
+	}
+	if res.Results[0].StatusCode != ua.StatusOK {
+		return res.Results[0].StatusCode
+	}
+
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				sub.Cancel(ctx)
+				return
+			case res := <-chkCh:
+				if res.Error != nil {
+					log.Println(res.Error)
+					continue
+				}
+				switch x := res.Value.(type) {
+				case *ua.DataChangeNotification:
+					for _, item := range x.MonitoredItems {
+						tagInd := int(item.ClientHandle / uint32(len(at.TagCfgList)))
+						prmInd := int(item.ClientHandle)
+						if prmInd > len(at.TagCfgList)-1 {
+							prmInd = int(item.ClientHandle) % len(at.TagCfgList)
+						}
+						if prmInd == len(at.TagCfgList)-1 {
+							if at.Tag[tagInd].SignChk != 0 {
+								log.Println(at.Tag[tagInd].Name, at.TagCfgList[prmInd], "was changed from", at.Tag[tagInd].SignChk, "to", item.Value.Value.Value().(byte))
+							}
+							at.Tag[tagInd].SignChk = item.Value.Value.Value().(byte)
+						} else {
+							if at.Tag[tagInd].Cfg[prmInd] != 0 {
+								log.Println(at.Tag[tagInd].Name, at.TagCfgList[prmInd], "was changed from", at.Tag[tagInd].Cfg[prmInd], "to", item.Value.Value.Value().(float32))
+							}
+							at.Tag[tagInd].Cfg[prmInd] = item.Value.Value.Value().(float32)
+						}
+
+					}
+				}
+			}
+		}
+	}()
+
+	return nil
 }

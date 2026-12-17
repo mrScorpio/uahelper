@@ -703,8 +703,6 @@ func main() {
 
 	go app.Main()
 
-	conn, err := net.Dial("tcp", "ya.ru:80")
-
 	// хттп-сервер для отображения трендов
 	srv := http.Server{
 		Addr:    cfg.TrPort,
@@ -741,6 +739,8 @@ func main() {
 		}
 
 	}()
+
+	conn, err := net.Dial("tcp", "ya.ru:80")
 
 	if err != nil {
 		log.Println(err)
