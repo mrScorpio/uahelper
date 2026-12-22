@@ -427,6 +427,7 @@ func (at *AllTags) AddSub(ctx context.Context, cl []*opcua.Client) error {
 	}
 
 	go func() {
+		init := false
 		for {
 			select {
 			case <-ctx.Done():
@@ -445,15 +446,23 @@ func (at *AllTags) AddSub(ctx context.Context, cl []*opcua.Client) error {
 						if prmInd > len(at.TagCfgList)-1 {
 							prmInd = int(item.ClientHandle) % len(at.TagCfgList)
 						}
+
 						if prmInd == len(at.TagCfgList)-1 {
-							if at.Tag[tagInd].SignChk != 0 {
+							if init && at.Tag[tagInd].Cfg[8] != 0.0 {
 								log.Println(at.Tag[tagInd].Name, at.TagCfgList[prmInd], "was changed from", at.Tag[tagInd].SignChk, "to", item.Value.Value.Value().(byte))
 							}
+
 							at.Tag[tagInd].SignChk = item.Value.Value.Value().(byte)
+
+							if int(item.ClientHandle) == len(at.SubPrmsReq)-1 {
+								init = true
+							}
+
 						} else {
-							if at.Tag[tagInd].Cfg[prmInd] != 0 {
+							if init && at.Tag[tagInd].Cfg[8] != 0.0 {
 								log.Println(at.Tag[tagInd].Name, at.TagCfgList[prmInd], "was changed from", at.Tag[tagInd].Cfg[prmInd], "to", item.Value.Value.Value().(float32))
 							}
+
 							at.Tag[tagInd].Cfg[prmInd] = item.Value.Value.Value().(float32)
 						}
 
