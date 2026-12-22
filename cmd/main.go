@@ -704,6 +704,9 @@ func main() {
 	go app.Main()
 
 	// хттп-сервер для отображения трендов
+	if ui.PrevHour == nil {
+		time.Sleep(time.Second)
+	}
 	srv := http.Server{
 		Addr:    cfg.TrPort,
 		Handler: httpapi.New(cfg, d).Handler(),
