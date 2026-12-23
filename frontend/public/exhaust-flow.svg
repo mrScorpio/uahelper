@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1040" viewBox="0 0 1280 1040">
+  <g fill="none" stroke-linecap="round" opacity="0.92">
+    <path d="M 920,645 C 1005,638 1115,620 1228,615 M 920,675 C 1020,671 1122,654 1228,650 M 920,705 C 1010,707 1122,690 1228,685 M 920,735 C 1010,741 1118,725 1228,720 M 920,758 C 1010,768 1120,752 1228,748"
+      stroke="#d8edf1" stroke-width="5" stroke-dasharray="14 30">
+      <animate attributeName="stroke-dashoffset" from="88" to="0" dur="1.35s" repeatCount="indefinite" />
+    </path>
+    <path d="M 920,655 C 1010,648 1115,635 1228,628 M 920,691 C 1010,690 1120,674 1228,665 M 920,723 C 1010,729 1120,710 1228,700 M 920,749 C 1010,758 1120,740 1228,735"
+      stroke="#f3c76d" stroke-width="3" stroke-dasharray="5 38">
+      <animate attributeName="stroke-dashoffset" from="86" to="0" dur="1.05s" repeatCount="indefinite" />
+    </path>
+  </g>
+</svg>
