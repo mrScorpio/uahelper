@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type Tag = { index: number; name: string; description: string; unit: string };
-type Reading = { index: number; name: string; value: number | null; unit: string };
+type Reading = { index: number; name: string; value: number | null; unit: string; max: number | null; min: number | null; hh: number | null; ll: number | null; h: number | null; l: number | null };
 type Position = { x: number; y: number };
 type TagDialog = { id: number; field: number; description: string; position: Position; choice: string };
 
@@ -253,6 +253,62 @@ export default function Home() {
         <button className="dialog-close" type="button" aria-label="Закрыть" onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => { event.stopPropagation(); closeDialog(dialog.id); }}>×</button>
       </div>
+      {(() => {
+        const reading = readings[dialog.field];
+        const min = reading?.min;
+        const max = reading?.max;
+        const value = reading?.value;
+        const hh = reading?.hh;
+        const ll = reading?.ll;
+        const h = reading?.h;
+        const l = reading?.l;
+        const hasScale = min !== null && min !== undefined && max !== null && max !== undefined && Number.isFinite(min) && Number.isFinite(max) && max > min;
+        const scaleMin = hasScale ? Math.min(min, 0) : 0;
+        const scaleMax = hasScale ? Math.max(max, 0) : 0;
+        const scaleRange = scaleMax - scaleMin;
+        const scalePosition = (number: number) => (scaleMax - number) / scaleRange * 100;
+        const showZero = min !== 0;
+        const valuePosition = hasScale && value !== null && value !== undefined && Number.isFinite(value)
+          ? Math.max(0, Math.min(100, scalePosition(value)))
+          : null;
+        const markerLabels = ([
+          { key: "hh", label: `HH ${hh}`, value: hh, className: "tag-scale-hh-label" },
+          { key: "ll", label: `LL ${ll}`, value: ll, className: "tag-scale-ll-label" },
+          { key: "h", label: `H ${h}`, value: h, className: "tag-scale-h-label" },
+          { key: "l", label: `L ${l}`, value: l, className: "tag-scale-l-label" },
+        ] as Array<{ key: string; label: string; value: number | null | undefined; className: string }>).filter((marker): marker is { key: string; label: string; value: number; className: string } => marker.value !== null && marker.value !== undefined && marker.value !== 0 && Number.isFinite(marker.value))
+          .map((marker) => ({ ...marker, position: Math.max(0, Math.min(100, scalePosition(marker.value))) }))
+          .sort((a, b) => a.position - b.position);
+        const markerLabelGap = 18;
+        const markerLabelPositions = markerLabels.map((marker) => Math.max(9, Math.min(171, 4 + marker.position * 1.72)));
+        for (let i = 1; i < markerLabelPositions.length; i++) {
+          markerLabelPositions[i] = Math.max(markerLabelPositions[i], markerLabelPositions[i - 1] + markerLabelGap);
+        }
+        if (markerLabelPositions.length > 0 && markerLabelPositions[markerLabelPositions.length - 1] > 171) {
+          const shift = markerLabelPositions[markerLabelPositions.length - 1] - 171;
+          for (let i = 0; i < markerLabelPositions.length; i++) markerLabelPositions[i] -= shift;
+        }
+        return hasScale ? <div className="tag-scale" aria-label={`Шкала от ${min} до ${max}, ноль отмечен`}>
+          <svg className="tag-scale-connectors" aria-hidden="true">
+            {markerLabels.map((marker, i) => <line key={marker.key} x1="10" y1={4 + marker.position * 1.72} x2="22" y2={markerLabelPositions[i]} className={marker.className} />)}
+          </svg>
+          <div className="tag-scale-track">
+            {showZero && <span className="tag-scale-zero" style={{ top: `${scalePosition(0)}%` }} />}
+            {hh !== null && hh !== undefined && hh !== 0 && Number.isFinite(hh) && <span className="tag-scale-limit tag-scale-hh" style={{ top: `${Math.max(0, Math.min(100, scalePosition(hh)))}%` }} />}
+            {ll !== null && ll !== undefined && ll !== 0 && Number.isFinite(ll) && <span className="tag-scale-limit tag-scale-ll" style={{ top: `${Math.max(0, Math.min(100, scalePosition(ll)))}%` }} />}
+            {h !== null && h !== undefined && h !== 0 && Number.isFinite(h) && <span className="tag-scale-limit tag-scale-h" style={{ top: `${Math.max(0, Math.min(100, scalePosition(h)))}%` }} />}
+            {l !== null && l !== undefined && l !== 0 && Number.isFinite(l) && <span className="tag-scale-limit tag-scale-l" style={{ top: `${Math.max(0, Math.min(100, scalePosition(l)))}%` }} />}
+            {valuePosition !== null && <span className="tag-scale-marker" style={{ top: `${valuePosition}%` }} />}
+          </div>
+          <div className="tag-scale-labels">
+            <span className="tag-scale-max">{max}</span>
+            {showZero && <span className="tag-scale-zero-label" style={{ top: `${scalePosition(0)}%` }}>0</span>}
+            <span className="tag-scale-min">{min}</span>
+            {markerLabels.map((marker, i) => <span key={marker.key} className={`tag-scale-limit-label ${marker.className}`} style={{ top: `${markerLabelPositions[i]}px` }}>{marker.label}</span>)}
+            {valuePosition !== null && value !== null && value !== undefined && Number.isFinite(value) && <span className="tag-scale-value" style={{ top: `${valuePosition}%` }}>{value}</span>}
+          </div>
+        </div> : null;
+      })()}
       <div className="actions">
         <input aria-label="Индекс тега" id={`tag-index-${dialog.id}`} type="number" min="0" step="1" value={dialog.choice}
           onChange={(event) => setDialogs((current) => current.map((item) => item.id === dialog.id ? { ...item, choice: event.target.value } : item))}
