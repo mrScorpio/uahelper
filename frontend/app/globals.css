@@ -37,9 +37,9 @@ html, body { margin: 0; min-height: 100%; font-family: Arial, sans-serif; }
 .tag-scale-connectors line { stroke-width: 1.5; }
 .tag-scale-connectors .tag-scale-hh-label, .tag-scale-connectors .tag-scale-ll-label { stroke: #c62828; }
 .tag-scale-connectors .tag-scale-h-label, .tag-scale-connectors .tag-scale-l-label { stroke: #d99a00; }
-.tag-scale-track { position: relative; flex: none; width: 10px; margin: 4px 0; border: 1px solid #2878b9; border-radius: 5px; background: linear-gradient(0deg, #e6f1f8, #80b9dc); }
-.tag-scale-marker, .tag-scale-zero, .tag-scale-limit { position: absolute; left: 50%; width: 14px; height: 3px; transform: translate(-50%, -50%); }
-.tag-scale-marker { z-index: 1; height: 12px; border: 2px solid white; border-radius: 50%; background: #176ca9; box-shadow: 0 0 0 1px #176ca9; }
+.tag-scale-track { position: relative; flex: none; width: 16px; margin: 4px 0; border: 1px solid #2878b9; border-radius: 0; background: linear-gradient(0deg, #e6f1f8, #80b9dc); }
+.tag-scale-marker, .tag-scale-zero, .tag-scale-limit { position: absolute; left: 50%; width: 20px; height: 3px; transform: translate(-50%, -50%); }
+.tag-scale-marker { z-index: 1; height: 3px; border: 0; border-radius: 0; background: #176ca9; box-shadow: 0 0 0 1px white; }
 .tag-scale-zero { height: 2px; background: #17212b; }
 .tag-scale-limit { z-index: 2; width: 18px; height: 3px; border-radius: 2px; background: #c62828; box-shadow: 0 0 0 1px white; }
 .tag-scale-h, .tag-scale-l { background: #d99a00; box-shadow: 0 0 0 1px white; }

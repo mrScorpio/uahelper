@@ -94,6 +94,12 @@ type tagReading struct {
 	Name  string   `json:"name"`
 	Value *float32 `json:"value"`
 	Unit  string   `json:"unit"`
+	Max   *float32 `json:"max"`
+	Min   *float32 `json:"min"`
+	HH    *float32 `json:"hh"`
+	LL    *float32 `json:"ll"`
+	H     *float32 `json:"h"`
+	L     *float32 `json:"l"`
 }
 
 func (a *API) listTags(w http.ResponseWriter, r *http.Request) {
@@ -130,6 +136,30 @@ func (a *API) tagValue(w http.ResponseWriter, r *http.Request) {
 	}
 	tag := a.Data.Tag[index]
 	reading := tagReading{Index: index, Name: tag.Name, Unit: tag.Unit}
+	if len(tag.Cfg) > 8 {
+		max := tag.Cfg[8]
+		reading.Max = &max
+	}
+	if len(tag.Cfg) > 9 {
+		min := tag.Cfg[9]
+		reading.Min = &min
+	}
+	if len(tag.Cfg) > 0 {
+		hh := tag.Cfg[0]
+		reading.HH = &hh
+	}
+	if len(tag.Cfg) > 2 {
+		ll := tag.Cfg[2]
+		reading.LL = &ll
+	}
+	if len(tag.Cfg) > 6 {
+		h := tag.Cfg[6]
+		reading.H = &h
+	}
+	if len(tag.Cfg) > 7 {
+		l := tag.Cfg[7]
+		reading.L = &l
+	}
 	if len(tag.V) > 0 {
 		value := tag.V[len(tag.V)-1]
 		reading.Value = &value
