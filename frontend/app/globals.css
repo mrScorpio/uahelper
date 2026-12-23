@@ -3,6 +3,8 @@ html, body { margin: 0; min-height: 100%; font-family: Arial, sans-serif; }
 .viewport { width: 100vw; height: 100vh; display: grid; place-items: center; overflow: hidden; background: #17212b; }
 .canvas { position: relative; width: 100vw; height: 100vh; }
 .base-area { position: absolute; top: 50%; left: 50%; width: min(100vw, 123.0769vh); height: min(100vh, 81.25vw); transform: translate(-50%, -50%); background: url("/exhaust-flow.svg") center / 100% 100% no-repeat, url("/base.svg") center / 100% 100% no-repeat; }
+.base-area.animation-disabled { background-image: url("/base.svg"); }
+.base-area.animation-disabled .flame-layer { display: none; }
 .flame-layer { position: absolute; inset: 0; pointer-events: none; }
 .flame { position: absolute; left: 63.75%; width: 14.84375%; height: 4.807692%; background: url("/flame.svg") center / 100% 100% no-repeat; transform-origin: right center; animation: flame-flicker .7s ease-in-out infinite alternate; }
 .flame:nth-child(2) { animation-delay: -.2s; animation-duration: .8s; }

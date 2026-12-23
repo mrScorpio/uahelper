@@ -25,6 +25,7 @@ export default function Home() {
   const [dialogs, setDialogs] = useState<TagDialog[]>([]);
   const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [animationEnabled, setAnimationEnabled] = useState(true);
   const [choice, setChoice] = useState("0");
   const [error, setError] = useState("");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -45,6 +46,14 @@ export default function Home() {
       return position.x === dialog.position.x && position.y === dialog.position.y ? dialog : { ...dialog, position };
     }));
   }, [dialogs.length]);
+
+  useEffect(() => {
+    setAnimationEnabled(window.localStorage.getItem("animation-enabled") !== "false");
+  }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem("animation-enabled", String(animationEnabled));
+  }, [animationEnabled]);
 
   useEffect(() => {
     let cancelled = false;
@@ -212,10 +221,11 @@ export default function Home() {
         <button className="menu-trigger" type="button" aria-label="Открыть меню" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>☰</button>
         {menuOpen && <div className="menu-items" role="menu">
           <button type="button" role="menuitem" onClick={addField}>Добавить датчик</button>
+          <button type="button" role="switch" aria-checked={animationEnabled} onClick={() => setAnimationEnabled((enabled) => !enabled)}>Анимация: {animationEnabled ? "вкл" : "выкл"}</button>
           <button type="button" role="menuitem" onClick={enterFullscreen}>Фуллскрин</button>
         </div>}
       </div>
-      <div className="base-area" ref={canvasRef}>
+      <div className={`base-area${animationEnabled ? "" : " animation-disabled"}`} ref={canvasRef}>
       <div className="flame-layer" aria-hidden="true">
         {flamePositions.map((y) => <div key={y} className="flame" style={{ top: `${y / 1040 * 100}%` }} />)}
       </div>
