@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import TrendChart from "./TrendChart";
+import { formatFloat } from "./formatFloat";
 
 type Tag = { index: number; name: string; description: string; unit: string };
 type Reading = { index: number; name: string; value: number | null; unit: string; max: number | null; min: number | null; hh: number | null; ll: number | null; h: number | null; l: number | null };
@@ -311,7 +312,7 @@ export default function Home() {
           dragged.current[field] = false;
         }}>
         <span className="value-field-name">{tagNames[indices[field]] ?? ""}</span>
-        <span>{readings[field]?.value === null || readings[field]?.value === undefined ? "—" : readings[field].value}</span>
+        <span>{readings[field]?.value === null || readings[field]?.value === undefined ? "—" : formatFloat(readings[field].value, readings[field].unit)}</span>
         {readings[field]?.unit && <small>{readings[field]?.unit}</small>}
       </div>)}
       </div>
@@ -332,6 +333,7 @@ export default function Home() {
       </div>
       {(() => {
         const reading = readings[dialog.field];
+        const unit = reading?.unit ?? "";
         const min = reading?.min;
         const max = reading?.max;
         const value = reading?.value;
@@ -349,12 +351,12 @@ export default function Home() {
           ? Math.max(0, Math.min(100, scalePosition(value)))
           : null;
         const markerLabels = ([
-          { key: "hh", label: `HH ${hh}`, value: hh, className: "tag-scale-hh-label" },
-          { key: "ll", label: `LL ${ll}`, value: ll, className: "tag-scale-ll-label" },
-          { key: "h", label: `H ${h}`, value: h, className: "tag-scale-h-label" },
-          { key: "l", label: `L ${l}`, value: l, className: "tag-scale-l-label" },
+          { key: "hh", label: "HH", value: hh, className: "tag-scale-hh-label" },
+          { key: "ll", label: "LL", value: ll, className: "tag-scale-ll-label" },
+          { key: "h", label: "H", value: h, className: "tag-scale-h-label" },
+          { key: "l", label: "L", value: l, className: "tag-scale-l-label" },
         ] as Array<{ key: string; label: string; value: number | null | undefined; className: string }>).filter((marker): marker is { key: string; label: string; value: number; className: string } => marker.value !== null && marker.value !== undefined && marker.value !== 0 && Number.isFinite(marker.value))
-          .map((marker) => ({ ...marker, position: Math.max(0, Math.min(100, scalePosition(marker.value))) }))
+          .map((marker) => ({ ...marker, label: `${marker.label} ${formatFloat(marker.value, unit)}`, position: Math.max(0, Math.min(100, scalePosition(marker.value))) }))
           .sort((a, b) => a.position - b.position);
         const scaleHeight = scaleHeights[dialog.id] ?? 180;
         const markerLabelGap = Math.min(18, scaleHeight / Math.max(markerLabels.length, 1));
@@ -367,7 +369,7 @@ export default function Home() {
           for (let i = 0; i < markerLabelPositions.length; i++) markerLabelPositions[i] -= shift;
         }
         return <div className="dialog-visuals">
-        {hasScale ? <div className="tag-scale" ref={(element) => { if (element) scaleRefs.current.set(dialog.id, element); else scaleRefs.current.delete(dialog.id); }} aria-label={`Шкала от ${min} до ${max}, ноль отмечен`}>
+        {hasScale ? <div className="tag-scale" ref={(element) => { if (element) scaleRefs.current.set(dialog.id, element); else scaleRefs.current.delete(dialog.id); }} aria-label={`Шкала от ${formatFloat(min as number, unit)} до ${formatFloat(max as number, unit)}, ноль отмечен`}>
           <svg className="tag-scale-connectors" aria-hidden="true">
             {markerLabels.map((marker, i) => <line key={marker.key} x1="10" y1={4 + marker.position * (scaleHeight - 8) / 100} x2="22" y2={markerLabelPositions[i]} className={marker.className} />)}
           </svg>
@@ -380,11 +382,11 @@ export default function Home() {
             {valuePosition !== null && <span className="tag-scale-marker" style={{ top: `${valuePosition}%` }} />}
           </div>
           <div className="tag-scale-labels">
-            <span className="tag-scale-max">{max}</span>
-            {showZero && <span className="tag-scale-zero-label" style={{ top: `${scalePosition(0)}%` }}>0</span>}
-            <span className="tag-scale-min">{min}</span>
+            <span className="tag-scale-max">{formatFloat(max as number, unit)}</span>
+            {showZero && <span className="tag-scale-zero-label" style={{ top: `${scalePosition(0)}%` }}>{formatFloat(0, unit)}</span>}
+            <span className="tag-scale-min">{formatFloat(min as number, unit)}</span>
             {markerLabels.map((marker, i) => <span key={marker.key} className={`tag-scale-limit-label ${marker.className}`} style={{ top: `${markerLabelPositions[i]}px` }}>{marker.label}</span>)}
-            {valuePosition !== null && value !== null && value !== undefined && Number.isFinite(value) && <span className="tag-scale-value" style={{ top: `${valuePosition}%` }}>{value}</span>}
+            {valuePosition !== null && value !== null && value !== undefined && Number.isFinite(value) && <span className="tag-scale-value" style={{ top: `${valuePosition}%` }}>{formatFloat(value, unit)}</span>}
           </div>
         </div> : null}
         <TrendChart points={trendHistory[indices[dialog.field]] ?? []} unit={readings[dialog.field]?.unit ?? ""}

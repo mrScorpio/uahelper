@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { formatFloat } from "./formatFloat";
 
 type TrendPoint = { time: number; value: number };
 type Threshold = { label: "H" | "HH" | "L" | "LL"; value: number | null | undefined };
@@ -42,13 +43,13 @@ export default function TrendChart({ points, unit, thresholds }: { points: Trend
         data: markers.map((marker) => {
           const color = marker.label === "HH" || marker.label === "LL" ? "#c62828" : "#a87500";
           return {
-            name: `${marker.label} ${marker.value}`,
+            name: `${marker.label} ${formatFloat(marker.value, unitRef.current)}`,
             yAxis: marker.value,
             lineStyle: { color, type: "dashed" as const, width: 1 },
             label: {
               show: true,
               color,
-              formatter: `${marker.label} ${marker.value}`,
+              formatter: `${marker.label} ${formatFloat(marker.value, unitRef.current)}`,
               position: marker.label === "H" || marker.label === "L" ? "insideStartTop" as const : "insideEndTop" as const,
             },
           };
@@ -83,9 +84,21 @@ export default function TrendChart({ points, unit, thresholds }: { points: Trend
         chart?.setOption({
           animation: false,
           grid: { top: 12, right: 12, bottom: 24, left: 42 },
-          tooltip: { trigger: "axis" },
+          tooltip: {
+            trigger: "axis",
+            valueFormatter: (value: unknown) => {
+              const numericValue = typeof value === "number" ? value : Number(value);
+              return Number.isFinite(numericValue) ? formatFloat(numericValue, unitRef.current) : String(value);
+            },
+          },
           xAxis: { type: "time", axisLabel: { hideOverlap: true } },
-          yAxis: { type: "value", scale: true, name: unitRef.current || undefined, ...chartYBounds() },
+          yAxis: {
+            type: "value",
+            scale: true,
+            name: unitRef.current || undefined,
+            axisLabel: { formatter: (value: number) => formatFloat(value, unitRef.current) },
+            ...chartYBounds(),
+          },
           series: [chartSeries()],
         });
       };
@@ -103,7 +116,14 @@ export default function TrendChart({ points, unit, thresholds }: { points: Trend
   }, []);
 
   useEffect(() => {
-    chartRef.current?.setOption({ series: [chartSeries()], yAxis: { name: unit || undefined, ...chartYBounds() } });
+    chartRef.current?.setOption({
+      series: [chartSeries()],
+      yAxis: { name: unit || undefined, axisLabel: { formatter: (value: number) => formatFloat(value, unit) }, ...chartYBounds() },
+      tooltip: { valueFormatter: (value: unknown) => {
+        const numericValue = typeof value === "number" ? value : Number(value);
+        return Number.isFinite(numericValue) ? formatFloat(numericValue, unit) : String(value);
+      } },
+    });
   }, [points, unit, thresholds]);
 
   return <div ref={containerRef} className="trend-chart" aria-label="Онлайн-тренд значения" />;
