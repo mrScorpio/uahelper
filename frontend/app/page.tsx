@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import TrendChart from "./TrendChart";
+import TrendChart, { type TrendTimelineState } from "./TrendChart";
 import { formatFloat } from "./formatFloat";
 
 type Tag = { index: number; name: string; description: string; unit: string };
@@ -10,6 +10,7 @@ type Position = { x: number; y: number };
 type TagDialog = { id: number; field: number; description: string; position: Position; size?: { width: number; height: number }; choice: string };
 type TrendPoint = { time: number; value: number };
 type DialogResize = { x: number; y: number; left: number; top: number; width: number; height: number; handle: string };
+type ScreenSwipe = { pointerId: number; x: number; y: number };
 
 const fieldCount = 10;
 const defaultPositions = Array.from({ length: fieldCount }, (_, i) => ({ x: 0.025, y: 0.025 + i * 0.09 }));
@@ -23,6 +24,8 @@ export default function Home() {
   const dragged = useRef(Array(fieldCount).fill(false));
   const dialogDragOffsets = useRef(new Map<number, Position>());
   const dialogResizeStarts = useRef(new Map<number, DialogResize>());
+  const screenSwipeStart = useRef<ScreenSwipe | null>(null);
+  const sensorClickTimer = useRef<number | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
   const [indices, setIndices] = useState(Array.from({ length: fieldCount }, (_, i) => i));
   const [positions, setPositions] = useState(defaultPositions);
@@ -33,6 +36,10 @@ export default function Home() {
   const [scaleHeights, setScaleHeights] = useState<Record<number, number>>({});
   const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [screen, setScreen] = useState<"main" | "trend">("main");
+  const [trendTagIndex, setTrendTagIndex] = useState<number | null>(null);
+  const [trendTagIndices, setTrendTagIndices] = useState<number[]>([]);
+  const [trendTimelineState, setTrendTimelineState] = useState<TrendTimelineState>({ pausedRange: null, liveDuration: null, yRanges: {} });
   const [animationEnabled, setAnimationEnabled] = useState(true);
   const [choice, setChoice] = useState("0");
   const [error, setError] = useState("");
@@ -67,10 +74,14 @@ export default function Home() {
       return [observer];
     });
     return () => observers.forEach((observer) => observer.disconnect());
-  }, [dialogs]);
+  }, [dialogs, screen]);
 
   useEffect(() => {
     setAnimationEnabled(window.localStorage.getItem("animation-enabled") !== "false");
+  }, []);
+
+  useEffect(() => () => {
+    if (sensorClickTimer.current !== null) window.clearTimeout(sensorClickTimer.current);
   }, []);
 
   useEffect(() => {
@@ -166,7 +177,7 @@ export default function Home() {
           items.forEach((reading, field) => {
             if (reading.value === null || reading.value === undefined || !Number.isFinite(reading.value)) return;
             const index = indices[field];
-            next[index] = [...(next[index] ?? []), { time, value: reading.value }].slice(-60);
+            next[index] = [...(next[index] ?? []), { time, value: reading.value }].slice(-3600);
           });
           return next;
         });
@@ -222,6 +233,26 @@ export default function Home() {
     setDialogs((current) => current
       .filter((item) => item.id !== dialog.id && item.field !== dialog.field)
       .map((item) => item.field > dialog.field ? { ...item, field: item.field - 1 } : item));
+  };
+
+  const openSensorDialog = (field: number, x: number, y: number) => {
+    const trendIndex = indices[field];
+    setTrendTagIndex(trendIndex);
+    const id = nextDialogID.current++;
+    setDialogs((current) => [...current, {
+      id,
+      field,
+      description: tags.find((tag) => tag.index === trendIndex)?.description ?? "",
+      position: { x: x + 12, y: y + 12 },
+      choice: String(trendIndex),
+    }]);
+  };
+
+  const addTrendSeries = (field: number) => {
+    const trendIndex = indices[field];
+    const initialIndex = trendTagIndex !== null && indices.includes(trendTagIndex) ? trendTagIndex : indices[0];
+    setTrendTagIndex(trendIndex);
+    setTrendTagIndices((current) => [...new Set([...(current.length > 0 ? current : [initialIndex]), trendIndex])]);
   };
 
   const addField = () => {
@@ -280,17 +311,51 @@ export default function Home() {
     setDialogs((current) => current.map((dialog) => dialog.id === id ? { ...dialog, position: { x: left, y: top }, size: { width, height } } : dialog));
   };
 
+  const visibleTrendTagIndex = trendTagIndex !== null && indices.includes(trendTagIndex) ? trendTagIndex : indices[0] ?? 0;
+  const visibleTrendTagIndices = trendTagIndices.length > 0 ? trendTagIndices : [visibleTrendTagIndex];
+  const visibleTrendLines = visibleTrendTagIndices.map((tagIndex) => {
+    const field = indices.indexOf(tagIndex);
+    const reading = field >= 0 ? readings[field] : null;
+    const tag = tags.find((item) => item.index === tagIndex);
+    return {
+      id: tagIndex,
+      name: tag?.description || tagNames[tagIndex] || `Датчик ${tagIndex}`,
+      unit: reading?.unit || tag?.unit || "",
+      points: trendHistory[tagIndex] ?? [],
+      thresholds: [],
+    };
+  });
+
+  const beginScreenSwipe = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch" || !(event.target instanceof Element) || event.target.closest(".canvas-menu, .value-field, .trend-time-axis, .trend-y-axis")) return;
+    screenSwipeStart.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+  };
+
+  const finishScreenSwipe = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = screenSwipeStart.current;
+    screenSwipeStart.current = null;
+    if (!start || start.pointerId !== event.pointerId) return;
+    const deltaX = event.clientX - start.x;
+    const deltaY = event.clientY - start.y;
+    if (Math.abs(deltaX) < 60 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
+    setScreen((current) => current === "main" ? "trend" : "main");
+    setMenuOpen(false);
+  };
+
   return <main className="viewport">
-    <div className="canvas">
+    <div className="canvas" onPointerDown={beginScreenSwipe} onPointerUp={finishScreenSwipe} onPointerCancel={() => { screenSwipeStart.current = null; }}>
       <div className="canvas-menu">
         <button className="menu-trigger" type="button" aria-label="Открыть меню" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>☰</button>
         {menuOpen && <div className="menu-items" role="menu">
-          <button type="button" role="menuitem" onClick={addField}>Добавить датчик</button>
-          <button type="button" role="switch" aria-checked={animationEnabled} onClick={() => setAnimationEnabled((enabled) => !enabled)}>Анимация: {animationEnabled ? "вкл" : "выкл"}</button>
+          {screen === "main" ? <>
+            <button type="button" role="menuitem" onClick={addField}>Добавить датчик</button>
+            <button type="button" role="switch" aria-checked={animationEnabled} onClick={() => setAnimationEnabled((enabled) => !enabled)}>Анимация: {animationEnabled ? "вкл" : "выкл"}</button>
+            <button type="button" role="menuitem" onClick={() => { setScreen("trend"); setMenuOpen(false); }}>Тренд</button>
+          </> : <button type="button" role="menuitem" onClick={() => { setScreen("main"); setMenuOpen(false); }}>Основная форма</button>}
           <button type="button" role="menuitem" onClick={enterFullscreen}>Фуллскрин</button>
         </div>}
       </div>
-      <div className={`base-area${animationEnabled ? "" : " animation-disabled"}`} ref={canvasRef}>
+      {screen === "main" ? <div className={`base-area${animationEnabled ? "" : " animation-disabled"}`} ref={canvasRef}>
       <div className="flame-layer" aria-hidden="true">
         {flamePositions.map((y) => <div key={y} className="flame" style={{ top: `${y / 1040 * 100}%` }} />)}
       </div>
@@ -299,26 +364,39 @@ export default function Home() {
         onPointerUp={() => { dragOffsets.current[field] = null; }}
         onPointerCancel={() => { dragOffsets.current[field] = null; }}
         onClick={(event) => {
-          if (!dragged.current[field]) {
-            const id = nextDialogID.current++;
-            setDialogs((current) => [...current, {
-              id,
-              field,
-              description: tags.find((tag) => tag.index === indices[field])?.description ?? "",
-              position: { x: event.clientX + 12, y: event.clientY + 12 },
-              choice: String(indices[field]),
-            }]);
+          if (dragged.current[field]) {
+            dragged.current[field] = false;
+            return;
           }
-          dragged.current[field] = false;
+          if (event.detail > 1) {
+            if (sensorClickTimer.current !== null) window.clearTimeout(sensorClickTimer.current);
+            sensorClickTimer.current = null;
+            return;
+          }
+          if (sensorClickTimer.current !== null) window.clearTimeout(sensorClickTimer.current);
+          const x = event.clientX;
+          const y = event.clientY;
+          sensorClickTimer.current = window.setTimeout(() => {
+            openSensorDialog(field, x, y);
+            sensorClickTimer.current = null;
+          }, 350);
+        }}
+        onDoubleClick={(event) => {
+          event.stopPropagation();
+          if (sensorClickTimer.current !== null) window.clearTimeout(sensorClickTimer.current);
+          sensorClickTimer.current = null;
+          addTrendSeries(field);
         }}>
         <span className="value-field-name">{tagNames[indices[field]] ?? ""}</span>
         <span>{readings[field]?.value === null || readings[field]?.value === undefined ? "—" : formatFloat(readings[field].value, readings[field].unit)}</span>
         {readings[field]?.unit && <small>{readings[field]?.unit}</small>}
       </div>)}
-      </div>
+      </div> : <div className="trend-screen">
+        <TrendChart lines={visibleTrendLines} interactiveTimeline timelineState={trendTimelineState} onTimelineStateChange={setTrendTimelineState} />
+      </div>}
     </div>
     {error && <div className="status" role="status">Нет связи с API: {error}</div>}
-    {dialogs.map((dialog) => <section key={dialog.id}
+    {screen === "main" && dialogs.map((dialog) => <section key={dialog.id}
       ref={(element) => { if (element) dialogRefs.current.set(dialog.id, element); else dialogRefs.current.delete(dialog.id); }}
       className={`dialog${dialog.size ? " dialog-resized" : ""}`} role="dialog" aria-modal="false" aria-labelledby={`dialog-title-${dialog.id}`}
       style={{ left: dialog.position.x, top: dialog.position.y, width: dialog.size?.width, height: dialog.size?.height }}>
@@ -401,7 +479,7 @@ export default function Home() {
         <button className="delete-sensor" onClick={() => setConfirmDeleteDialog(dialog.id)}>Удалить датчик</button>
       </div>
     </section>)}
-    {confirmDeleteDialog !== null && <div className="confirm-backdrop">
+    {screen === "main" && confirmDeleteDialog !== null && <div className="confirm-backdrop">
       <section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-delete-title">
         <h2 id="confirm-delete-title">А ты подумал?</h2>
         <div className="actions">
