@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import TrendChart from "./TrendChart";
 
 type Tag = { index: number; name: string; description: string; unit: string };
 type Reading = { index: number; name: string; value: number | null; unit: string; max: number | null; min: number | null; hh: number | null; ll: number | null; h: number | null; l: number | null };
 type Position = { x: number; y: number };
 type TagDialog = { id: number; field: number; description: string; position: Position; choice: string };
+type TrendPoint = { time: number; value: number };
 
 const fieldCount = 10;
 const defaultPositions = Array.from({ length: fieldCount }, (_, i) => ({ x: 0.025, y: 0.025 + i * 0.09 }));
@@ -21,6 +23,7 @@ export default function Home() {
   const [indices, setIndices] = useState(Array.from({ length: fieldCount }, (_, i) => i));
   const [positions, setPositions] = useState(defaultPositions);
   const [readings, setReadings] = useState<Array<Reading | null>>(Array(fieldCount).fill(null));
+  const [trendHistory, setTrendHistory] = useState<Record<number, TrendPoint[]>>({});
   const [tagNames, setTagNames] = useState<Record<number, string>>({});
   const [dialogs, setDialogs] = useState<TagDialog[]>([]);
   const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
@@ -136,7 +139,20 @@ export default function Home() {
         return response.json() as Promise<Reading>;
       })
     )).then((items) => {
-      if (!cancelled) { setReadings(items); setError(""); }
+      if (!cancelled) {
+        const time = Date.now();
+        setReadings(items);
+        setTrendHistory((current) => {
+          const next = { ...current };
+          items.forEach((reading, field) => {
+            if (reading.value === null || reading.value === undefined || !Number.isFinite(reading.value)) return;
+            const index = indices[field];
+            next[index] = [...(next[index] ?? []), { time, value: reading.value }].slice(-60);
+          });
+          return next;
+        });
+        setError("");
+      }
     }).catch((reason: unknown) => { if (!cancelled) setError(String(reason)); });
     void update();
     const timer = window.setInterval(update, 1000);
@@ -298,7 +314,8 @@ export default function Home() {
           const shift = markerLabelPositions[markerLabelPositions.length - 1] - 171;
           for (let i = 0; i < markerLabelPositions.length; i++) markerLabelPositions[i] -= shift;
         }
-        return hasScale ? <div className="tag-scale" aria-label={`Шкала от ${min} до ${max}, ноль отмечен`}>
+        return <div className="dialog-visuals">
+        {hasScale ? <div className="tag-scale" aria-label={`Шкала от ${min} до ${max}, ноль отмечен`}>
           <svg className="tag-scale-connectors" aria-hidden="true">
             {markerLabels.map((marker, i) => <line key={marker.key} x1="10" y1={4 + marker.position * 1.72} x2="22" y2={markerLabelPositions[i]} className={marker.className} />)}
           </svg>
@@ -317,7 +334,9 @@ export default function Home() {
             {markerLabels.map((marker, i) => <span key={marker.key} className={`tag-scale-limit-label ${marker.className}`} style={{ top: `${markerLabelPositions[i]}px` }}>{marker.label}</span>)}
             {valuePosition !== null && value !== null && value !== undefined && Number.isFinite(value) && <span className="tag-scale-value" style={{ top: `${valuePosition}%` }}>{value}</span>}
           </div>
-        </div> : null;
+        </div> : null}
+        <TrendChart points={trendHistory[indices[dialog.field]] ?? []} unit={readings[dialog.field]?.unit ?? ""} />
+        </div>;
       })()}
       <div className="actions">
         <input aria-label="Индекс тега" id={`tag-index-${dialog.id}`} type="number" min="0" step="1" value={dialog.choice}
