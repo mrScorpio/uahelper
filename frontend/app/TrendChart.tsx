@@ -102,13 +102,15 @@ export default function TrendChart({ points = [], unit = "", thresholds = [], li
       type: "value" as const,
       scale: true,
       name: axisUnit || undefined,
-      position: axisIndex === 0 ? "left" as const : "right" as const,
-      offset: axisIndex === 0 ? 0 : (axisIndex - 1) * 52,
+      position: "left" as const,
+      offset: axisOffset(axisIndex),
       axisLabel: { formatter: (value: number) => formatFloat(value, axisUnit) },
       splitLine: { show: false },
       ...(range ?? {}),
     };
   });
+
+  const axisOffset = (axisIndex: number) => -axisIndex * 52;
 
   const chartSeries = () => {
     const axisUnits = units();
@@ -217,8 +219,7 @@ export default function TrendChart({ points = [], unit = "", thresholds = [], li
 
   const beginYAxisDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     const axisUnit = event.currentTarget.dataset.unit ?? "";
-    const range = yRangesRef.current[axisUnit] ?? chartYBounds(axisUnit);
-    if (!range) return;
+    const range = yRangesRef.current[axisUnit] ?? chartYBounds(axisUnit) ?? { min: 0, max: 1 };
     yAxisDrag.current = { y: event.clientY, unit: axisUnit, range };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -235,8 +236,8 @@ export default function TrendChart({ points = [], unit = "", thresholds = [], li
     event.preventDefault();
     event.stopPropagation();
     const axisUnit = event.currentTarget.dataset.unit ?? "";
-    const range = yRangesRef.current[axisUnit] ?? chartYBounds(axisUnit);
-    if (!range || event.deltaY === 0) return;
+    const range = yRangesRef.current[axisUnit] ?? chartYBounds(axisUnit) ?? { min: 0, max: 1 };
+    if (event.deltaY === 0) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const cursorRatio = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
     const span = range.max - range.min;
@@ -249,6 +250,12 @@ export default function TrendChart({ points = [], unit = "", thresholds = [], li
     updateTimelineState({ yRanges: { ...yRangesRef.current, [axisUnit]: { min: anchor - nextSpan * (1 - cursorRatio), max: anchor + nextSpan * cursorRatio } } });
   };
 
+  const resetYAxis = (event: React.MouseEvent<HTMLDivElement>) => {
+    const axisUnit = event.currentTarget.dataset.unit ?? "";
+    const { [axisUnit]: _removed, ...yRanges } = yRangesRef.current;
+    updateTimelineState({ yRanges });
+  };
+
   const endTimelineDrag = () => { timelineDrag.current = null; };
   const cancelTimelineDrag = () => { timelineDrag.current = null; timelineMoved.current = false; };
   const endYAxisDrag = () => { yAxisDrag.current = null; };
@@ -257,8 +264,8 @@ export default function TrendChart({ points = [], unit = "", thresholds = [], li
     const axisUnits = units();
     return {
       animation: false,
-      grid: { top: linesRef.current.length > 1 ? 32 : 12, right: axisUnits.length > 1 ? 12 + (axisUnits.length - 1) * 52 : 12, bottom: 24, left: 42 },
-      legend: { show: linesRef.current.length > 1, type: "scroll" as const, top: 4, data: linesRef.current.map((line) => line.name || `${line.unit || "Тренд"} ${line.id}`) },
+      grid: { top: linesRef.current.length > 1 ? 32 : 12, right: 12, bottom: 24, left: 42 },
+      legend: { show: false },
       tooltip: { trigger: "axis", valueFormatter: (value: unknown, _dataIndex?: number, seriesIndex?: number) => formatTooltipValue(value, seriesIndex) },
       xAxis: { type: "time" as const, axisLabel: { hideOverlap: true }, splitLine: { show: false }, ...chartTimeRange() },
       yAxis: chartYAxis(),
@@ -275,7 +282,7 @@ export default function TrendChart({ points = [], unit = "", thresholds = [], li
       if (disposed || !containerRef.current) return;
       chart = init(containerRef.current);
       chartRef.current = chart;
-      chart.setOption(buildOption());
+      chart.setOption(buildOption(), { replaceMerge: ["yAxis", "series"] });
       resizeObserver = new ResizeObserver(() => chart?.resize());
       resizeObserver.observe(containerRef.current);
     });
@@ -289,7 +296,7 @@ export default function TrendChart({ points = [], unit = "", thresholds = [], li
   }, []);
 
   useEffect(() => {
-    chartRef.current?.setOption(buildOption());
+    chartRef.current?.setOption(buildOption(), { replaceMerge: ["yAxis", "series"] });
   }, [chartLines, pausedRange, liveDuration, currentTimelineState.yRanges]);
 
   if (!interactiveTimeline) return <div ref={containerRef} className="trend-chart" aria-label="Онлайн-тренд значения" />;
@@ -301,10 +308,10 @@ export default function TrendChart({ points = [], unit = "", thresholds = [], li
       onClick={handleTimelineClick} onPointerDown={beginTimelineDrag} onPointerMove={moveTimeline}
       onPointerUp={endTimelineDrag} onPointerCancel={cancelTimelineDrag} onWheel={zoomTimeline}
       onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); handleTimelineClick(); } }} />
-    {axisUnits.map((axisUnit, axisIndex) => <div key={axisUnit} className={`trend-y-axis${axisIndex > 0 ? " trend-y-axis-right" : ""}`}
-      style={{ top: chartLines.length > 1 ? 32 : 12, ...(axisIndex > 0 ? { right: `${12 + (axisIndex - 1) * 52}px` } : {}) }}
-      data-unit={axisUnit} aria-hidden="true" title="Перетащите ось для сдвига диапазона; прокрутите колесо для изменения масштаба"
+    {axisUnits.map((axisUnit, axisIndex) => <div key={axisUnit} className="trend-y-axis"
+      style={{ top: chartLines.length > 1 ? 32 : 12, left: `${42 - axisOffset(axisIndex)}px` }}
+      data-unit={axisUnit} aria-hidden="true" title="Перетащите для сдвига, колесо для масштаба, двойной клик для автомасштаба"
       onPointerDown={beginYAxisDrag} onPointerMove={moveYAxis} onPointerUp={endYAxisDrag}
-      onPointerCancel={endYAxisDrag} onWheel={zoomYAxis} />)}
+      onPointerCancel={endYAxisDrag} onWheel={zoomYAxis} onDoubleClick={resetYAxis} />)}
   </div>;
 }
