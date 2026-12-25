@@ -204,7 +204,8 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) ([]str
 	i := 0
 
 	preTag := "ns=1;s=APPLICATION."
-	postTag := ".FACT_VALUE"
+	preTagSub := preTag
+	postTag := ".OUT.VALUE"
 
 	if len(cl) > 1 {
 		if cl[1] != nil {
@@ -247,7 +248,7 @@ func (d *AllTags) ReadOpcTagList(ctx context.Context, cl []*opcua.Client) ([]str
 			if err != nil {
 				return nil, err
 			}
-			err = d.AddPrmsSub(preTag+nextTag, i)
+			err = d.AddPrmsSub(preTagSub+nextTag, i)
 			if err != nil {
 				return nil, err
 			}
@@ -428,6 +429,7 @@ func (at *AllTags) AddSub(ctx context.Context, cl []*opcua.Client) error {
 
 	go func() {
 		init := false
+		initCnt := 1
 		for {
 			select {
 			case <-ctx.Done():
@@ -448,22 +450,25 @@ func (at *AllTags) AddSub(ctx context.Context, cl []*opcua.Client) error {
 						}
 
 						if prmInd == len(at.TagCfgList)-1 {
-							if init && at.Tag[tagInd].Cfg[8] != 0.0 {
-								log.Println(at.Tag[tagInd].Name, at.TagCfgList[prmInd], "was changed from", at.Tag[tagInd].SignChk, "to", item.Value.Value.Value().(byte))
+							v := item.Value.Value.Value().(byte)
+							if init && at.Tag[tagInd].SignChk != v {
+								log.Println(at.Tag[tagInd].Name, at.TagCfgList[prmInd], "was changed from", at.Tag[tagInd].SignChk, "to", v)
 							}
 
-							at.Tag[tagInd].SignChk = item.Value.Value.Value().(byte)
-
-							if int(item.ClientHandle) == len(at.SubPrmsReq)-1 {
-								init = true
-							}
-
+							at.Tag[tagInd].SignChk = v
 						} else {
-							if init && at.Tag[tagInd].Cfg[8] != 0.0 {
-								log.Println(at.Tag[tagInd].Name, at.TagCfgList[prmInd], "was changed from", at.Tag[tagInd].Cfg[prmInd], "to", item.Value.Value.Value().(float32))
+							v := item.Value.Value.Value().(float32)
+							if init && at.Tag[tagInd].Cfg[prmInd] != v {
+								log.Println(at.Tag[tagInd].Name, at.TagCfgList[prmInd], "was changed from", at.Tag[tagInd].Cfg[prmInd], "to", v)
 							}
 
-							at.Tag[tagInd].Cfg[prmInd] = item.Value.Value.Value().(float32)
+							at.Tag[tagInd].Cfg[prmInd] = v
+						}
+
+						if initCnt < len(at.SubPrmsReq) {
+							initCnt++
+						} else {
+							init = true
 						}
 
 					}
