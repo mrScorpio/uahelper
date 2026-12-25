@@ -6,8 +6,9 @@ import TrendChart from "./TrendChart";
 type Tag = { index: number; name: string; description: string; unit: string };
 type Reading = { index: number; name: string; value: number | null; unit: string; max: number | null; min: number | null; hh: number | null; ll: number | null; h: number | null; l: number | null };
 type Position = { x: number; y: number };
-type TagDialog = { id: number; field: number; description: string; position: Position; choice: string };
+type TagDialog = { id: number; field: number; description: string; position: Position; size?: { width: number; height: number }; choice: string };
 type TrendPoint = { time: number; value: number };
+type DialogResize = { x: number; y: number; left: number; top: number; width: number; height: number; handle: string };
 
 const fieldCount = 10;
 const defaultPositions = Array.from({ length: fieldCount }, (_, i) => ({ x: 0.025, y: 0.025 + i * 0.09 }));
@@ -16,9 +17,11 @@ const flamePositions = [270, 390, 510, 840, 960];
 export default function Home() {
   const canvasRef = useRef<HTMLDivElement>(null);
   const dialogRefs = useRef(new Map<number, HTMLElement>());
+  const scaleRefs = useRef(new Map<number, HTMLDivElement>());
   const dragOffsets = useRef<Array<Position | null>>(Array(fieldCount).fill(null));
   const dragged = useRef(Array(fieldCount).fill(false));
   const dialogDragOffsets = useRef(new Map<number, Position>());
+  const dialogResizeStarts = useRef(new Map<number, DialogResize>());
   const [tags, setTags] = useState<Tag[]>([]);
   const [indices, setIndices] = useState(Array.from({ length: fieldCount }, (_, i) => i));
   const [positions, setPositions] = useState(defaultPositions);
@@ -26,6 +29,7 @@ export default function Home() {
   const [trendHistory, setTrendHistory] = useState<Record<number, TrendPoint[]>>({});
   const [tagNames, setTagNames] = useState<Record<number, string>>({});
   const [dialogs, setDialogs] = useState<TagDialog[]>([]);
+  const [scaleHeights, setScaleHeights] = useState<Record<number, number>>({});
   const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [animationEnabled, setAnimationEnabled] = useState(true);
@@ -49,6 +53,20 @@ export default function Home() {
       return position.x === dialog.position.x && position.y === dialog.position.y ? dialog : { ...dialog, position };
     }));
   }, [dialogs.length]);
+
+  useLayoutEffect(() => {
+    const observers = dialogs.flatMap((dialog) => {
+      const scale = scaleRefs.current.get(dialog.id);
+      if (!scale) return [];
+      const observer = new ResizeObserver(([entry]) => {
+        const height = entry.contentRect.height;
+        setScaleHeights((current) => current[dialog.id] === height ? current : { ...current, [dialog.id]: height });
+      });
+      observer.observe(scale);
+      return [observer];
+    });
+    return () => observers.forEach((observer) => observer.disconnect());
+  }, [dialogs]);
 
   useEffect(() => {
     setAnimationEnabled(window.localStorage.getItem("animation-enabled") !== "false");
@@ -231,6 +249,36 @@ export default function Home() {
     setDialogs((current) => current.map((dialog) => dialog.id === id ? { ...dialog, position: { x: event.clientX - offset.x, y: event.clientY - offset.y } } : dialog));
   };
 
+  const beginDialogResize = (event: React.PointerEvent<HTMLSpanElement>) => {
+    event.stopPropagation();
+    const id = Number(event.currentTarget.dataset.dialogId);
+    const handle = event.currentTarget.dataset.handle;
+    const element = dialogRefs.current.get(id);
+    if (!handle || !element) return;
+    const bounds = element.getBoundingClientRect();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dialogResizeStarts.current.set(id, { x: event.clientX, y: event.clientY, left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height, handle });
+  };
+
+  const resizeDialog = (event: React.PointerEvent<HTMLSpanElement>) => {
+    const id = Number(event.currentTarget.dataset.dialogId);
+    const start = dialogResizeStarts.current.get(id);
+    if (!start) return;
+    const west = start.handle.includes("w");
+    const north = start.handle.includes("n");
+    const resizeWidth = west || start.handle.includes("e");
+    const resizeHeight = north || start.handle.includes("s");
+    const maxWidth = west ? start.left + start.width : window.innerWidth - start.left;
+    const maxHeight = north ? start.top + start.height : window.innerHeight - start.top;
+    const minWidth = Math.min(280, maxWidth);
+    const minHeight = Math.min(340, maxHeight);
+    const width = resizeWidth ? Math.max(minWidth, Math.min(maxWidth, start.width + (west ? start.x - event.clientX : event.clientX - start.x))) : start.width;
+    const height = resizeHeight ? Math.max(minHeight, Math.min(maxHeight, start.height + (north ? start.y - event.clientY : event.clientY - start.y))) : start.height;
+    const left = west ? start.left + start.width - width : start.left;
+    const top = north ? start.top + start.height - height : start.top;
+    setDialogs((current) => current.map((dialog) => dialog.id === id ? { ...dialog, position: { x: left, y: top }, size: { width, height } } : dialog));
+  };
+
   return <main className="viewport">
     <div className="canvas">
       <div className="canvas-menu">
@@ -271,8 +319,11 @@ export default function Home() {
     {error && <div className="status" role="status">Нет связи с API: {error}</div>}
     {dialogs.map((dialog) => <section key={dialog.id}
       ref={(element) => { if (element) dialogRefs.current.set(dialog.id, element); else dialogRefs.current.delete(dialog.id); }}
-      className="dialog" role="dialog" aria-modal="false" aria-labelledby={`dialog-title-${dialog.id}`}
-      style={{ left: dialog.position.x, top: dialog.position.y }}>
+      className={`dialog${dialog.size ? " dialog-resized" : ""}`} role="dialog" aria-modal="false" aria-labelledby={`dialog-title-${dialog.id}`}
+      style={{ left: dialog.position.x, top: dialog.position.y, width: dialog.size?.width, height: dialog.size?.height }}>
+      {(["n", "e", "s", "w", "ne", "se", "sw", "nw"] as const).map((handle) => <span key={handle} className={`dialog-resize dialog-resize-${handle}`} data-dialog-id={dialog.id} data-handle={handle}
+        aria-hidden="true" onPointerDown={beginDialogResize} onPointerMove={resizeDialog}
+        onPointerUp={() => dialogResizeStarts.current.delete(dialog.id)} onPointerCancel={() => dialogResizeStarts.current.delete(dialog.id)} />)}
       <div className="dialog-header" data-dialog-id={dialog.id} onPointerDown={beginDialogDrag} onPointerMove={moveDialog}
         onPointerUp={() => dialogDragOffsets.current.delete(dialog.id)} onPointerCancel={() => dialogDragOffsets.current.delete(dialog.id)}>
         <h1 id={`dialog-title-${dialog.id}`}>{dialog.description || `Выбор тега для поля ${dialog.field + 1}`}</h1>
@@ -305,19 +356,20 @@ export default function Home() {
         ] as Array<{ key: string; label: string; value: number | null | undefined; className: string }>).filter((marker): marker is { key: string; label: string; value: number; className: string } => marker.value !== null && marker.value !== undefined && marker.value !== 0 && Number.isFinite(marker.value))
           .map((marker) => ({ ...marker, position: Math.max(0, Math.min(100, scalePosition(marker.value))) }))
           .sort((a, b) => a.position - b.position);
-        const markerLabelGap = 18;
-        const markerLabelPositions = markerLabels.map((marker) => Math.max(9, Math.min(171, 4 + marker.position * 1.72)));
+        const scaleHeight = scaleHeights[dialog.id] ?? 180;
+        const markerLabelGap = Math.min(18, scaleHeight / Math.max(markerLabels.length, 1));
+        const markerLabelPositions = markerLabels.map((marker) => Math.max(9, Math.min(scaleHeight - 9, 4 + marker.position * (scaleHeight - 8) / 100)));
         for (let i = 1; i < markerLabelPositions.length; i++) {
           markerLabelPositions[i] = Math.max(markerLabelPositions[i], markerLabelPositions[i - 1] + markerLabelGap);
         }
-        if (markerLabelPositions.length > 0 && markerLabelPositions[markerLabelPositions.length - 1] > 171) {
-          const shift = markerLabelPositions[markerLabelPositions.length - 1] - 171;
+        if (markerLabelPositions.length > 0 && markerLabelPositions[markerLabelPositions.length - 1] > scaleHeight - 9) {
+          const shift = markerLabelPositions[markerLabelPositions.length - 1] - (scaleHeight - 9);
           for (let i = 0; i < markerLabelPositions.length; i++) markerLabelPositions[i] -= shift;
         }
         return <div className="dialog-visuals">
-        {hasScale ? <div className="tag-scale" aria-label={`Шкала от ${min} до ${max}, ноль отмечен`}>
+        {hasScale ? <div className="tag-scale" ref={(element) => { if (element) scaleRefs.current.set(dialog.id, element); else scaleRefs.current.delete(dialog.id); }} aria-label={`Шкала от ${min} до ${max}, ноль отмечен`}>
           <svg className="tag-scale-connectors" aria-hidden="true">
-            {markerLabels.map((marker, i) => <line key={marker.key} x1="10" y1={4 + marker.position * 1.72} x2="22" y2={markerLabelPositions[i]} className={marker.className} />)}
+            {markerLabels.map((marker, i) => <line key={marker.key} x1="10" y1={4 + marker.position * (scaleHeight - 8) / 100} x2="22" y2={markerLabelPositions[i]} className={marker.className} />)}
           </svg>
           <div className="tag-scale-track">
             {showZero && <span className="tag-scale-zero" style={{ top: `${scalePosition(0)}%` }} />}
@@ -335,7 +387,8 @@ export default function Home() {
             {valuePosition !== null && value !== null && value !== undefined && Number.isFinite(value) && <span className="tag-scale-value" style={{ top: `${valuePosition}%` }}>{value}</span>}
           </div>
         </div> : null}
-        <TrendChart points={trendHistory[indices[dialog.field]] ?? []} unit={readings[dialog.field]?.unit ?? ""} />
+        <TrendChart points={trendHistory[indices[dialog.field]] ?? []} unit={readings[dialog.field]?.unit ?? ""}
+          thresholds={[{ label: "HH", value: hh }, { label: "H", value: h }, { label: "L", value: l }, { label: "LL", value: ll }]} />
         </div>;
       })()}
       <div className="actions">

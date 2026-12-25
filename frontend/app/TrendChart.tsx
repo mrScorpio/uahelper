@@ -3,14 +3,72 @@
 import { useEffect, useRef } from "react";
 
 type TrendPoint = { time: number; value: number };
+type Threshold = { label: "H" | "HH" | "L" | "LL"; value: number | null | undefined };
 
-export default function TrendChart({ points, unit }: { points: TrendPoint[]; unit: string }) {
+export default function TrendChart({ points, unit, thresholds }: { points: TrendPoint[]; unit: string; thresholds: Threshold[] }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<import("echarts").ECharts | undefined>(undefined);
   const pointsRef = useRef(points);
   const unitRef = useRef(unit);
+  const thresholdsRef = useRef(thresholds);
   pointsRef.current = points;
   unitRef.current = unit;
+  thresholdsRef.current = thresholds;
+
+  const chartSeries = () => {
+    const markers = thresholdsRef.current.filter((threshold): threshold is { label: Threshold["label"]; value: number } => threshold.value !== null && threshold.value !== undefined && threshold.value !== 0 && Number.isFinite(threshold.value));
+    const yBounds = chartYBounds();
+    const markerValue = (label: Threshold["label"]) => markers.find((marker) => marker.label === label)?.value;
+    const yellow = "rgba(255, 193, 7, 0.16)";
+    const red = "rgba(220, 53, 69, 0.16)";
+    const areaData: Array<[{ yAxis: number; itemStyle: { color: string }; z2: number }, { yAxis: number }]> = [];
+    const h = markerValue("H");
+    const hh = markerValue("HH");
+    const l = markerValue("L");
+    const ll = markerValue("LL");
+    if (h !== undefined) areaData.push([{ yAxis: h, itemStyle: { color: yellow }, z2: 1 }, { yAxis: yBounds.max ?? h }]);
+    if (l !== undefined) areaData.push([{ yAxis: yBounds.min ?? l, itemStyle: { color: yellow }, z2: 1 }, { yAxis: l }]);
+    if (hh !== undefined) areaData.push([{ yAxis: hh, itemStyle: { color: red }, z2: 2 }, { yAxis: yBounds.max ?? hh }]);
+    if (ll !== undefined) areaData.push([{ yAxis: yBounds.min ?? ll, itemStyle: { color: red }, z2: 2 }, { yAxis: ll }]);
+    return {
+      type: "line" as const,
+      showSymbol: false,
+      smooth: true,
+      data: pointsRef.current.map((point) => [point.time, point.value]),
+      markLine: {
+        silent: true,
+        symbol: "none" as const,
+        lineStyle: { type: "dashed" as const, width: 1 },
+        data: markers.map((marker) => {
+          const color = marker.label === "HH" || marker.label === "LL" ? "#c62828" : "#a87500";
+          return {
+            name: `${marker.label} ${marker.value}`,
+            yAxis: marker.value,
+            lineStyle: { color, type: "dashed" as const, width: 1 },
+            label: {
+              show: true,
+              color,
+              formatter: `${marker.label} ${marker.value}`,
+              position: marker.label === "H" || marker.label === "L" ? "insideStartTop" as const : "insideEndTop" as const,
+            },
+          };
+        }),
+      },
+      markArea: { silent: true, data: areaData },
+    };
+  };
+
+  const chartYBounds = (): { min?: number; max?: number } => {
+    const values = [
+      ...pointsRef.current.map((point) => point.value),
+      ...thresholdsRef.current.flatMap((threshold) => threshold.value !== null && threshold.value !== undefined && threshold.value !== 0 && Number.isFinite(threshold.value) ? [threshold.value] : []),
+    ];
+    if (values.length === 0) return {};
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    const padding = (high - low) * 0.05 || Math.abs(high) * 0.05 || 1;
+    return { min: low - padding, max: high + padding };
+  };
 
   useEffect(() => {
     let disposed = false;
@@ -27,8 +85,8 @@ export default function TrendChart({ points, unit }: { points: TrendPoint[]; uni
           grid: { top: 12, right: 12, bottom: 24, left: 42 },
           tooltip: { trigger: "axis" },
           xAxis: { type: "time", axisLabel: { hideOverlap: true } },
-          yAxis: { type: "value", scale: true, name: unitRef.current || undefined },
-          series: [{ type: "line", showSymbol: false, smooth: true, data: pointsRef.current.map((point) => [point.time, point.value]) }],
+          yAxis: { type: "value", scale: true, name: unitRef.current || undefined, ...chartYBounds() },
+          series: [chartSeries()],
         });
       };
       update();
@@ -45,8 +103,8 @@ export default function TrendChart({ points, unit }: { points: TrendPoint[]; uni
   }, []);
 
   useEffect(() => {
-    chartRef.current?.setOption({ series: [{ data: points.map((point) => [point.time, point.value]) }], yAxis: { name: unit || undefined } });
-  }, [points, unit]);
+    chartRef.current?.setOption({ series: [chartSeries()], yAxis: { name: unit || undefined, ...chartYBounds() } });
+  }, [points, unit, thresholds]);
 
   return <div ref={containerRef} className="trend-chart" aria-label="Онлайн-тренд значения" />;
 }
