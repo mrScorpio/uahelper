@@ -353,7 +353,7 @@ export default function Home() {
   return <main className="viewport">
     <div className="canvas" onPointerDown={beginScreenSwipe} onPointerUp={finishScreenSwipe} onPointerCancel={() => { screenSwipeStart.current = null; }}>
       <div className="canvas-menu">
-        <button className="menu-trigger" type="button" aria-label="Открыть меню" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>☰</button>
+        <button className={`menu-trigger ${screen === "main" ? "menu-trigger-light" : "menu-trigger-dark"}`} type="button" aria-label="Открыть меню" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>☰</button>
         {menuOpen && <div className="menu-items" role="menu">
           {screen === "main" ? <>
             <button type="button" role="menuitem" onClick={addField}>Добавить датчик</button>
