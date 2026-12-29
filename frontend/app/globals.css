@@ -34,6 +34,7 @@ html, body { margin: 0; min-height: 100%; font-family: Arial, sans-serif; }
 .value-field:active { cursor: grabbing; }
 .value-field small { margin-left: 6px; font-size: .55em; font-weight: 400; }
 .value-field-name { position: absolute; top: min(.35vw, .35vh); left: min(.7vw, .7vh); max-width: calc(100% - min(1.4vw, 1.4vh)); overflow: hidden; color: #34495e; font-size: clamp(8px, min(.75vw, 1.1vh), 11px); font-weight: 400; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+.value-field-trend-indicator { position: absolute; top: 1px; right: 5px; color: #176ca9; font-size: .65em; font-weight: 700; line-height: 1; }
 .status { position: fixed; bottom: 12px; left: 12px; max-width: calc(100vw - 24px); padding: 8px 12px; border-radius: 5px; background: #8d2828; color: white; font-size: 13px; overflow-wrap: anywhere; }
 .dialog { position: fixed; z-index: 30; width: min(420px, calc(100vw - 24px)); min-width: min(280px, calc(100vw - 24px)); padding: 16px; border: 1px solid #2878b9; border-radius: 10px; background: white; box-shadow: 0 10px 40px #0005; }
 .dialog-resized { display: flex; flex-direction: column; min-height: min(340px, calc(100vh - 24px)); }
@@ -87,3 +88,13 @@ html, body { margin: 0; min-height: 100%; font-family: Arial, sans-serif; }
 .confirm-dialog { width: min(320px, 100%); padding: 18px; border: 1px solid #bd5555; border-radius: 8px; background: white; box-shadow: 0 8px 30px #0005; }
 .confirm-dialog h2 { margin: 0; font-size: 18px; font-weight: 400; }
 .confirm-dialog .actions { margin-top: 18px; }
+.sensor-list-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .35); }
+.sensor-list-dialog { display: flex; flex-direction: column; width: min(546px, 100%); max-height: min(80vh, 640px); padding: 16px; border: 1px solid #2878b9; border-radius: 10px; background: white; box-shadow: 0 10px 40px #0005; }
+.sensor-list-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.sensor-list-header h2 { margin: 0; font-size: 18px; font-weight: 400; }
+.sensor-list-header .dialog-close { margin: -5px -5px 0 0; }
+.sensor-list-items { overflow-y: auto; }
+.sensor-list-item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 4px; border-top: 1px solid #e5edf3; cursor: pointer; }
+.sensor-list-item input { width: 18px; height: 18px; margin: 0; accent-color: #176ca9; }
+.sensor-list-item span { overflow-wrap: anywhere; }
+.sensor-list-empty { margin: 8px 0; color: #5c6872; }

@@ -36,9 +36,10 @@ export default function Home() {
   const [scaleHeights, setScaleHeights] = useState<Record<number, number>>({});
   const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const [screen, setScreen] = useState<"main" | "trend">("main");
   const [trendTagIndex, setTrendTagIndex] = useState<number | null>(null);
-  const [trendTagIndices, setTrendTagIndices] = useState<number[]>([]);
+  const [trendTagIndices, setTrendTagIndices] = useState<number[] | null>(null);
   const [trendTimelineState, setTrendTimelineState] = useState<TrendTimelineState>({ pausedRange: null, liveDuration: null, yRanges: {} });
   const [animationEnabled, setAnimationEnabled] = useState(true);
   const [choice, setChoice] = useState("0");
@@ -252,7 +253,14 @@ export default function Home() {
     const trendIndex = indices[field];
     const initialIndex = trendTagIndex !== null && indices.includes(trendTagIndex) ? trendTagIndex : indices[0];
     setTrendTagIndex(trendIndex);
-    setTrendTagIndices((current) => [...new Set([...(current.length > 0 ? current : [initialIndex]), trendIndex])]);
+    setTrendTagIndices((current) => [...new Set([...(current ?? [initialIndex]), trendIndex])]);
+  };
+
+  const toggleTrendTag = (tagIndex: number, enabled: boolean) => {
+    setTrendTagIndices((current) => {
+      const selected = current ?? [visibleTrendTagIndex];
+      return enabled ? [...new Set([...selected, tagIndex])] : selected.filter((index) => index !== tagIndex);
+    });
   };
 
   const addField = () => {
@@ -312,14 +320,14 @@ export default function Home() {
   };
 
   const visibleTrendTagIndex = trendTagIndex !== null && indices.includes(trendTagIndex) ? trendTagIndex : indices[0] ?? 0;
-  const visibleTrendTagIndices = trendTagIndices.length > 0 ? trendTagIndices : [visibleTrendTagIndex];
+  const visibleTrendTagIndices = trendTagIndices ?? [visibleTrendTagIndex];
   const visibleTrendLines = visibleTrendTagIndices.map((tagIndex) => {
     const field = indices.indexOf(tagIndex);
     const reading = field >= 0 ? readings[field] : null;
     const tag = tags.find((item) => item.index === tagIndex);
     return {
       id: tagIndex,
-      name: tag?.description || tagNames[tagIndex] || `Датчик ${tagIndex}`,
+      name: [tag?.name || tagNames[tagIndex] || `Датчик ${tagIndex}`, reading?.unit || tag?.unit].filter(Boolean).join(", "),
       unit: reading?.unit || tag?.unit || "",
       points: trendHistory[tagIndex] ?? [],
       thresholds: [],
@@ -327,7 +335,7 @@ export default function Home() {
   });
 
   const beginScreenSwipe = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "touch" || !(event.target instanceof Element) || event.target.closest(".canvas-menu, .value-field, .trend-time-axis, .trend-y-axis")) return;
+    if (event.pointerType !== "touch" || !(event.target instanceof Element) || event.target.closest(".canvas-menu, .value-field, .trend-time-axis, .trend-y-axis, .sensor-list-backdrop")) return;
     screenSwipeStart.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
   };
 
@@ -352,6 +360,7 @@ export default function Home() {
             <button type="button" role="switch" aria-checked={animationEnabled} onClick={() => setAnimationEnabled((enabled) => !enabled)}>Анимация: {animationEnabled ? "вкл" : "выкл"}</button>
             <button type="button" role="menuitem" onClick={() => { setScreen("trend"); setMenuOpen(false); }}>Тренд</button>
           </> : <button type="button" role="menuitem" onClick={() => { setScreen("main"); setMenuOpen(false); }}>Основная форма</button>}
+          <button type="button" role="menuitem" onClick={() => { setListOpen(true); setMenuOpen(false); }}>Список</button>
           <button type="button" role="menuitem" onClick={enterFullscreen}>Фуллскрин</button>
         </div>}
       </div>
@@ -388,6 +397,7 @@ export default function Home() {
           addTrendSeries(field);
         }}>
         <span className="value-field-name">{tagNames[indices[field]] ?? ""}</span>
+        {(trendTagIndices ?? [visibleTrendTagIndex]).includes(indices[field]) && <span className="value-field-trend-indicator" aria-label="Отображается на общем тренде">+</span>}
         <span>{readings[field]?.value === null || readings[field]?.value === undefined ? "—" : formatFloat(readings[field].value, readings[field].unit)}</span>
         {readings[field]?.unit && <small>{readings[field]?.unit}</small>}
       </div>)}
@@ -396,6 +406,24 @@ export default function Home() {
       </div>}
     </div>
     {error && <div className="status" role="status">Нет связи с API: {error}</div>}
+    {listOpen && <div className="sensor-list-backdrop" onClick={() => setListOpen(false)}>
+      <section className="sensor-list-dialog" role="dialog" aria-modal="true" aria-labelledby="sensor-list-title" onClick={(event) => event.stopPropagation()}>
+        <header className="sensor-list-header">
+          <h2 id="sensor-list-title">Список датчиков</h2>
+          <button className="dialog-close" type="button" aria-label="Закрыть список" onClick={() => setListOpen(false)}>×</button>
+        </header>
+        <div className="sensor-list-items">
+          {tags.map((tag) => {
+            const selected = trendTagIndices ?? [visibleTrendTagIndex];
+            return <label className="sensor-list-item" key={tag.index}>
+              <input type="checkbox" checked={selected.includes(tag.index)} onChange={(event) => toggleTrendTag(tag.index, event.target.checked)} />
+              <span>{[tag.name || tagNames[tag.index] || `Датчик ${tag.index}`, tag.description, tag.unit].filter(Boolean).join(", ")}</span>
+            </label>;
+          })}
+          {tags.length === 0 && <p className="sensor-list-empty">Датчики не найдены</p>}
+        </div>
+      </section>
+    </div>}
     {screen === "main" && dialogs.map((dialog) => <section key={dialog.id}
       ref={(element) => { if (element) dialogRefs.current.set(dialog.id, element); else dialogRefs.current.delete(dialog.id); }}
       className={`dialog${dialog.size ? " dialog-resized" : ""}`} role="dialog" aria-modal="false" aria-labelledby={`dialog-title-${dialog.id}`}

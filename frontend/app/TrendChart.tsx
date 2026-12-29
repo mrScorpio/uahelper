@@ -309,7 +309,7 @@ export default function TrendChart({ points = [], unit = "", thresholds = [], li
       onPointerUp={endTimelineDrag} onPointerCancel={cancelTimelineDrag} onWheel={zoomTimeline}
       onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); handleTimelineClick(); } }} />
     {axisUnits.map((axisUnit, axisIndex) => <div key={axisUnit} className="trend-y-axis"
-      style={{ top: chartLines.length > 1 ? 32 : 12, left: `${42 - axisOffset(axisIndex)}px` }}
+      style={{ top: chartLines.length > 1 ? 32 : 12, left: `${42 - axisOffset(axisIndex) - 26}px` }}
       data-unit={axisUnit} aria-hidden="true" title="Перетащите для сдвига, колесо для масштаба, двойной клик для автомасштаба"
       onPointerDown={beginYAxisDrag} onPointerMove={moveYAxis} onPointerUp={endYAxisDrag}
       onPointerCancel={endYAxisDrag} onWheel={zoomYAxis} onDoubleClick={resetYAxis} />)}
