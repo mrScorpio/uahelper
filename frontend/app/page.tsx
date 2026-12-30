@@ -499,7 +499,7 @@ export default function Home() {
               ? reading.h
               : reading?.max;
           const calculatedMaximum = upperLimit !== null && upperLimit !== undefined && Number.isFinite(upperLimit)
-            ? upperLimit + upperLimit / 10
+            ? upperLimit + upperLimit / 5
             : reading?.max;
           const maximum = Number.isFinite(calculatedMaximum) && (calculatedMaximum as number) > minimum ? calculatedMaximum as number : minimum + 100;
           const value = reading?.value;
