@@ -10,7 +10,6 @@ type Position = { x: number; y: number };
 type TagDialog = { id: number; field: number; kind?: "sensor" | "gauge" | "progress"; description: string; position: Position; size?: { width: number; height: number }; choice: string };
 type TrendPoint = { time: number; value: number };
 type DialogResize = { x: number; y: number; left: number; top: number; width: number; height: number; handle: string };
-type ScreenSwipe = { pointerId: number; x: number; y: number };
 
 const fieldCount = 10;
 const defaultPositions = Array.from({ length: fieldCount }, (_, i) => ({ x: 0.025, y: 0.025 + i * 0.09 }));
@@ -25,7 +24,6 @@ export default function Home() {
   const dragged = useRef(Array(fieldCount).fill(false));
   const dialogDragOffsets = useRef(new Map<number, Position>());
   const dialogResizeStarts = useRef(new Map<number, DialogResize>());
-  const screenSwipeStart = useRef<ScreenSwipe | null>(null);
   const sensorClickTimer = useRef<number | null>(null);
   const gaugeClickTimer = useRef<number | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -414,24 +412,8 @@ export default function Home() {
     };
   });
 
-  const beginScreenSwipe = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "touch" || !(event.target instanceof Element) || event.target.closest(".canvas-menu, .value-field, .trend-time-axis, .trend-y-axis, .sensor-list-backdrop")) return;
-    screenSwipeStart.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-  };
-
-  const finishScreenSwipe = (event: React.PointerEvent<HTMLDivElement>) => {
-    const start = screenSwipeStart.current;
-    screenSwipeStart.current = null;
-    if (!start || start.pointerId !== event.pointerId) return;
-    const deltaX = event.clientX - start.x;
-    const deltaY = event.clientY - start.y;
-    if (Math.abs(deltaX) < 60 || Math.abs(deltaX) < Math.abs(deltaY) * 1.25) return;
-    setScreen((current) => current === "main" ? "trend" : "main");
-    setMenuOpen(false);
-  };
-
   return <main className="viewport">
-    <div className="canvas" onPointerDown={beginScreenSwipe} onPointerUp={finishScreenSwipe} onPointerCancel={() => { screenSwipeStart.current = null; }}>
+    <div className="canvas">
       <div className="canvas-menu">
         <button className={`menu-trigger ${screen === "main" ? "menu-trigger-light" : "menu-trigger-dark"}`} type="button" aria-label="Открыть меню" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>☰</button>
         {menuOpen && <div className="menu-items" role="menu">
