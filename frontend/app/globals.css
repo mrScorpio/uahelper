@@ -102,7 +102,7 @@ html, body { margin: 0; min-height: 100%; font-family: Arial, sans-serif; }
 .sensor-list-item span { overflow-wrap: anywhere; }
 .sensor-list-empty { margin: 8px 0; color: #5c6872; }
 .gauge-panel { z-index: 5; display: flex; flex: none; align-items: stretch; gap: 8px; width: 100%; height: 22vh; max-height: 25vh; padding: 8px; overflow: auto; border: 1px solid #2878b9; border-radius: 8px; background: rgba(255,255,255,.4); box-shadow: 0 2px 9px #0005; }
-.gauge { display: flex; flex: 1 0 130px; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding: 4px 8px; border: 0; border-radius: 5px; background: rgba(255,255,255,.7); color: #17212b; cursor: pointer; }
+.gauge { position: relative; display: flex; flex: 1 0 130px; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding: 4px 8px; border: 0; border-radius: 5px; background: rgba(255,255,255,.7); color: #17212b; cursor: pointer; }
 .gauge:hover { background: rgba(229,241,250,.7); }
 .gauge svg { display: block; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; overflow: visible; }
 .gauge-arc { fill: none; stroke: #2878b9; stroke-width: 6; }

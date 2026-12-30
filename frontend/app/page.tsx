@@ -177,7 +177,18 @@ export default function Home() {
         return response.json() as Promise<Reading>;
       })
     )).then((items) => {
-      if (!cancelled) setGaugeReadings(Object.fromEntries(items.map((item) => [item.index, item])));
+      if (!cancelled) {
+        const time = Date.now();
+        setGaugeReadings(Object.fromEntries(items.map((item) => [item.index, item])));
+        setTrendHistory((current) => {
+          const next = { ...current };
+          items.forEach((reading) => {
+            if (reading.value === null || reading.value === undefined || !Number.isFinite(reading.value)) return;
+            next[reading.index] = [...(next[reading.index] ?? []), { time, value: reading.value }].slice(-3600);
+          });
+          return next;
+        });
+      }
     }).catch((reason: unknown) => { if (!cancelled) setError(String(reason)); });
     if (gaugeIndices.length) void update();
     else setGaugeReadings({});
@@ -288,8 +299,7 @@ export default function Home() {
       .map((dialog) => dialog.kind === "gauge" && dialog.field > field ? { ...dialog, field: dialog.field - 1 } : dialog));
   };
 
-  const addTrendSeries = (field: number) => {
-    const trendIndex = indices[field];
+  const addTrendTag = (trendIndex: number) => {
     const initialIndex = trendTagIndex !== null && indices.includes(trendTagIndex) ? trendTagIndex : indices[0];
     setTrendTagIndex(trendIndex);
     setTrendTagIndices((current) => [...new Set([...(current ?? [initialIndex]), trendIndex])]);
@@ -441,7 +451,7 @@ export default function Home() {
           event.stopPropagation();
           if (sensorClickTimer.current !== null) window.clearTimeout(sensorClickTimer.current);
           sensorClickTimer.current = null;
-          addTrendSeries(field);
+          addTrendTag(indices[field]);
         }}>
         <span className="value-field-name">{tagNames[indices[field]] ?? ""}</span>
         {(trendTagIndices ?? [visibleTrendTagIndex]).includes(indices[field]) && <span className="value-field-trend-indicator" aria-label="Отображается на общем тренде">+</span>}
@@ -481,8 +491,9 @@ export default function Home() {
               event.stopPropagation();
               if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
               gaugeClickTimer.current = null;
-              setConfirmDeleteGaugeField(field);
+              addTrendTag(index);
             }}>
+            {(trendTagIndices ?? [visibleTrendTagIndex]).includes(index) && <span className="value-field-trend-indicator" aria-label="Отображается на общем тренде">+</span>}
             <svg viewBox="0 0 160 100" role="img" aria-hidden="true">
               <path className="gauge-arc" d="M 50.3 84.7 A 42 42 0 1 1 109.7 84.7" />
               {Array.from({ length: 11 }, (_, tick) => {
@@ -500,7 +511,7 @@ export default function Home() {
               <circle className="gauge-hub" cx="80" cy="55" r="4" />
               <text className="gauge-current" x="80" y="43">{reading?.value === null || reading?.value === undefined ? "—" : formatGaugeValue(reading.value, reading.unit)}</text>
               <text className="gauge-dial-name" x="80" y="75"><title>{gaugeName}</title>{shortGaugeName}</text>
-              {reading?.unit && <text className="gauge-dial-unit" x="80" y="87">{reading.unit}</text>}
+              {reading?.unit && <text className="gauge-dial-unit" x="80" y="87">{reading.unit}{reading.unit.trim() === "об/мин" ? " x1000" : ""}</text>}
               <text className="gauge-min" x={minLabel.x} y={minLabel.y + 3}>{formatGaugeValue(minimum, reading?.unit ?? "")}</text>
               <text className="gauge-max" x={maxLabel.x} y={maxLabel.y + 3}>{formatGaugeValue(maximum, reading?.unit ?? "")}</text>
             </svg>
@@ -611,6 +622,7 @@ export default function Home() {
           onKeyDown={(event) => { if (event.key === "Enter") changeTag(dialog); }} />
         <button className="primary" onClick={() => changeTag(dialog)}>Выбрать</button>
         {dialog.kind !== "gauge" && <button className="delete-sensor" onClick={() => setConfirmDeleteDialog(dialog.id)}>Удалить датчик</button>}
+        {dialog.kind === "gauge" && <button className="delete-sensor" onClick={() => setConfirmDeleteGaugeField(dialog.field)}>Удалить прибор</button>}
       </div>
     </section>)}
     {screen === "main" && (confirmDeleteDialog !== null || confirmDeleteGaugeField !== null) && <div className="confirm-backdrop">
