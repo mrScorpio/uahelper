@@ -496,6 +496,7 @@ export default function Home() {
           const maximum = Number.isFinite(reading?.max) && (reading?.max as number) > minimum ? reading.max as number : minimum + 100;
           const value = reading?.value;
           const ratio = value === null || value === undefined ? 0 : Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
+          const limitPosition = (limit: number) => `${Math.max(1, Math.min(99, 100 - (limit - minimum) / (maximum - minimum) * 100))}%`;
           return <button className="progress-card" type="button" key={`${field}-${index}`} aria-label={`${progressName}: ${value ?? "нет данных"} ${reading?.unit ?? ""}`}
             onClick={(event) => {
               if (event.detail > 1) {
@@ -519,6 +520,10 @@ export default function Home() {
             {(trendTagIndices ?? [visibleTrendTagIndex]).includes(index) && <span className="value-field-trend-indicator" aria-label="Отображается на общем тренде">+</span>}
             <span className="progress-track" aria-hidden="true">
               <span className="progress-fill" style={{ height: `${ratio * 100}%` }} />
+              {reading && reading.hh !== null && reading.hh !== undefined && reading.hh !== 0 && Number.isFinite(reading.hh) && <span className="progress-limit" style={{ top: limitPosition(reading.hh) }}><span className="progress-limit-label">{formatFloat(reading.hh, reading.unit)}</span></span>}
+              {reading && reading.ll !== null && reading.ll !== undefined && reading.ll !== 0 && Number.isFinite(reading.ll) && <span className="progress-limit" style={{ top: limitPosition(reading.ll) }}><span className="progress-limit-label">{formatFloat(reading.ll, reading.unit)}</span></span>}
+              {reading && reading.h !== null && reading.h !== undefined && reading.h !== 0 && Number.isFinite(reading.h) && <span className="progress-limit progress-limit-warning" style={{ top: limitPosition(reading.h) }}><span className="progress-limit-label">{formatFloat(reading.h, reading.unit)}</span></span>}
+              {reading && reading.l !== null && reading.l !== undefined && reading.l !== 0 && Number.isFinite(reading.l) && <span className="progress-limit progress-limit-warning" style={{ top: limitPosition(reading.l) }}><span className="progress-limit-label">{formatFloat(reading.l, reading.unit)}</span></span>}
               <span className="progress-reading">
                 <span className="progress-value">{value === null || value === undefined ? "—" : formatFloat(value, reading?.unit ?? "")}</span>
                 {reading?.unit && <span className="progress-unit">{reading.unit}</span>}
