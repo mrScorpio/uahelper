@@ -7,7 +7,7 @@ import { formatFloat } from "./formatFloat";
 type Tag = { index: number; name: string; description: string; unit: string };
 type Reading = { index: number; name: string; value: number | null; unit: string; max: number | null; min: number | null; hh: number | null; ll: number | null; h: number | null; l: number | null };
 type Position = { x: number; y: number };
-type TagDialog = { id: number; field: number; kind?: "sensor" | "gauge"; description: string; position: Position; size?: { width: number; height: number }; choice: string };
+type TagDialog = { id: number; field: number; kind?: "sensor" | "gauge" | "progress"; description: string; position: Position; size?: { width: number; height: number }; choice: string };
 type TrendPoint = { time: number; value: number };
 type DialogResize = { x: number; y: number; left: number; top: number; width: number; height: number; handle: string };
 type ScreenSwipe = { pointerId: number; x: number; y: number };
@@ -31,6 +31,7 @@ export default function Home() {
   const [tags, setTags] = useState<Tag[]>([]);
   const [indices, setIndices] = useState(Array.from({ length: fieldCount }, (_, i) => i));
   const [gaugeIndices, setGaugeIndices] = useState<number[]>([]);
+  const [progressIndices, setProgressIndices] = useState<number[]>([]);
   const [positions, setPositions] = useState(defaultPositions);
   const [readings, setReadings] = useState<Array<Reading | null>>(Array(fieldCount).fill(null));
   const [gaugeReadings, setGaugeReadings] = useState<Record<number, Reading>>({});
@@ -40,6 +41,7 @@ export default function Home() {
   const [scaleHeights, setScaleHeights] = useState<Record<number, number>>({});
   const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
   const [confirmDeleteGaugeField, setConfirmDeleteGaugeField] = useState<number | null>(null);
+  const [confirmDeleteProgressField, setConfirmDeleteProgressField] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [screen, setScreen] = useState<"main" | "trend">("main");
@@ -101,7 +103,7 @@ export default function Home() {
       try {
         const response = await fetch("/api/display-settings", { cache: "no-store" });
         if (!response.ok) throw new Error(`API returned ${response.status}`);
-        const settings = await response.json() as { indices: number[]; positions: Position[]; gaugeIndices?: number[] };
+        const settings = await response.json() as { indices: number[]; positions: Position[]; gaugeIndices?: number[]; progressIndices?: number[] };
         if (!Array.isArray(settings.indices) || !Array.isArray(settings.positions) || settings.indices.length === 0 || settings.indices.length !== settings.positions.length) throw new Error("Invalid display settings");
         const serialized = JSON.stringify(settings);
         if (!cancelled && !localSettingsChanged.current && serialized !== serverSettings.current) {
@@ -109,6 +111,7 @@ export default function Home() {
           setIndices(settings.indices);
           setPositions(settings.positions);
           setGaugeIndices(settings.gaugeIndices ?? []);
+          setProgressIndices(settings.progressIndices ?? []);
         }
         if (!cancelled) setSettingsLoaded(true);
       } catch (reason: unknown) {
@@ -122,7 +125,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!settingsLoaded) return;
-    const settings = { indices, positions, gaugeIndices };
+    const settings = { indices, positions, gaugeIndices, progressIndices };
     const serialized = JSON.stringify(settings);
     if (serialized === serverSettings.current) return;
     localSettingsChanged.current = true;
@@ -136,7 +139,7 @@ export default function Home() {
           });
           if (!response.ok) throw new Error(`API returned ${response.status}`);
           serverSettings.current = serialized;
-          if (JSON.stringify({ indices, positions, gaugeIndices }) === serialized) localSettingsChanged.current = false;
+          if (JSON.stringify({ indices, positions, gaugeIndices, progressIndices }) === serialized) localSettingsChanged.current = false;
           setError("");
         } catch (reason: unknown) {
           setError(String(reason));
@@ -144,7 +147,7 @@ export default function Home() {
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [indices, positions, gaugeIndices, settingsLoaded]);
+  }, [indices, positions, gaugeIndices, progressIndices, settingsLoaded]);
 
   useEffect(() => {
     let cancelled = false;
@@ -171,7 +174,8 @@ export default function Home() {
 
   useEffect(() => {
     let cancelled = false;
-    const update = () => Promise.all([...new Set(gaugeIndices)].map((index) =>
+    const instrumentIndices = [...new Set([...gaugeIndices, ...progressIndices])];
+    const update = () => Promise.all(instrumentIndices.map((index) =>
       fetch(`/api/tags/${index}`, { cache: "no-store" }).then(async (response) => {
         if (!response.ok) throw new Error(`API returned ${response.status}`);
         return response.json() as Promise<Reading>;
@@ -190,11 +194,11 @@ export default function Home() {
         });
       }
     }).catch((reason: unknown) => { if (!cancelled) setError(String(reason)); });
-    if (gaugeIndices.length) void update();
+    if (instrumentIndices.length) void update();
     else setGaugeReadings({});
-    const timer = window.setInterval(() => { if (gaugeIndices.length) void update(); }, 1000);
+    const timer = window.setInterval(() => { if (instrumentIndices.length) void update(); }, 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, [gaugeIndices]);
+  }, [gaugeIndices, progressIndices]);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,6 +259,7 @@ export default function Home() {
     const next = Number(dialog.choice);
     if (Number.isInteger(next) && tags.some((tag) => tag.index === next)) {
       if (dialog.kind === "gauge") setGaugeIndices((current) => current.map((value, i) => i === dialog.field ? next : value));
+      else if (dialog.kind === "progress") setProgressIndices((current) => current.map((value, i) => i === dialog.field ? next : value));
       else setIndices((current) => current.map((value, i) => i === dialog.field ? next : value));
       closeDialog(dialog.id);
     }
@@ -292,11 +297,25 @@ export default function Home() {
     setDialogs((current) => [...current, { id, field, kind: "gauge", description: tag?.description ?? "", position: { x: x + 12, y: y + 12 }, choice: String(index) }]);
   };
 
+  const openProgressDialog = (field: number, x: number, y: number) => {
+    const index = progressIndices[field];
+    const tag = tags.find((item) => item.index === index);
+    const id = nextDialogID.current++;
+    setDialogs((current) => [...current, { id, field, kind: "progress", description: tag?.description ?? "", position: { x: x + 12, y: y + 12 }, choice: String(index) }]);
+  };
+
   const removeGaugeField = (field: number) => {
     setGaugeIndices((current) => current.filter((_, index) => index !== field));
     setDialogs((current) => current
       .filter((dialog) => dialog.kind !== "gauge" || dialog.field !== field)
       .map((dialog) => dialog.kind === "gauge" && dialog.field > field ? { ...dialog, field: dialog.field - 1 } : dialog));
+  };
+
+  const removeProgressField = (field: number) => {
+    setProgressIndices((current) => current.filter((_, index) => index !== field));
+    setDialogs((current) => current
+      .filter((dialog) => dialog.kind !== "progress" || dialog.field !== field)
+      .map((dialog) => dialog.kind === "progress" && dialog.field > field ? { ...dialog, field: dialog.field - 1 } : dialog));
   };
 
   const addTrendTag = (trendIndex: number) => {
@@ -321,6 +340,12 @@ export default function Home() {
   const addGauge = () => {
     const initialIndex = tags[0]?.index ?? 0;
     setGaugeIndices((current) => [...current, initialIndex]);
+    setMenuOpen(false);
+  };
+
+  const addProgress = () => {
+    const initialIndex = tags[0]?.index ?? 0;
+    setProgressIndices((current) => [...current, initialIndex]);
     setMenuOpen(false);
   };
 
@@ -413,6 +438,7 @@ export default function Home() {
           {screen === "main" ? <>
             <button type="button" role="menuitem" onClick={addField}>Добавить датчик</button>
             <button type="button" role="menuitem" onClick={addGauge}>Добавить прибор</button>
+            <button type="button" role="menuitem" onClick={addProgress}>Добавить бар</button>
             <button type="button" role="switch" aria-checked={animationEnabled} onClick={() => setAnimationEnabled((enabled) => !enabled)}>Анимация: {animationEnabled ? "вкл" : "выкл"}</button>
             <button type="button" role="menuitem" onClick={() => { setScreen("trend"); setMenuOpen(false); }}>Тренд</button>
           </> : <button type="button" role="menuitem" onClick={() => { setScreen("main"); setMenuOpen(false); }}>Основная форма</button>}
@@ -461,6 +487,47 @@ export default function Home() {
         {readings[field]?.unit && <small>{readings[field]?.unit}</small>}
       </div>)}
       </div>
+      {progressIndices.length > 0 && <section className="progress-panel" aria-label="Панель прогресс-баров">
+        {progressIndices.map((index, field) => {
+          const reading = gaugeReadings[index];
+          const tag = tags.find((item) => item.index === index);
+          const progressName = tag?.name || tag?.description || `Датчик ${index}`;
+          const minimum = Number.isFinite(reading?.min) ? reading.min as number : 0;
+          const maximum = Number.isFinite(reading?.max) && (reading?.max as number) > minimum ? reading.max as number : minimum + 100;
+          const value = reading?.value;
+          const ratio = value === null || value === undefined ? 0 : Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
+          return <button className="progress-card" type="button" key={`${field}-${index}`} aria-label={`${progressName}: ${value ?? "нет данных"} ${reading?.unit ?? ""}`}
+            onClick={(event) => {
+              if (event.detail > 1) {
+                if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
+                gaugeClickTimer.current = null;
+                return;
+              }
+              if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
+              const x = event.clientX; const y = event.clientY;
+              gaugeClickTimer.current = window.setTimeout(() => {
+                openProgressDialog(field, x, y);
+                gaugeClickTimer.current = null;
+              }, 350);
+            }}
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
+              gaugeClickTimer.current = null;
+              addTrendTag(index);
+            }}>
+            {(trendTagIndices ?? [visibleTrendTagIndex]).includes(index) && <span className="value-field-trend-indicator" aria-label="Отображается на общем тренде">+</span>}
+            <span className="progress-track" aria-hidden="true">
+              <span className="progress-fill" style={{ height: `${ratio * 100}%` }} />
+              <span className="progress-reading">
+                <span className="progress-value">{value === null || value === undefined ? "—" : formatFloat(value, reading?.unit ?? "")}</span>
+                {reading?.unit && <span className="progress-unit">{reading.unit}</span>}
+              </span>
+              <span className="progress-name" title={progressName}>{progressName}</span>
+            </span>
+          </button>;
+        })}
+      </section>}
       {gaugeIndices.length > 0 && <section className="gauge-panel" aria-label="Панель приборов">
         {gaugeIndices.map((index, field) => {
           const reading = gaugeReadings[index];
@@ -557,7 +624,7 @@ export default function Home() {
           onClick={(event) => { event.stopPropagation(); closeDialog(dialog.id); }}>×</button>
       </div>
       {(() => {
-        const reading = dialog.kind === "gauge" ? gaugeReadings[gaugeIndices[dialog.field]] : readings[dialog.field];
+        const reading = dialog.kind === "gauge" ? gaugeReadings[gaugeIndices[dialog.field]] : dialog.kind === "progress" ? gaugeReadings[progressIndices[dialog.field]] : readings[dialog.field];
         const unit = reading?.unit ?? "";
         const min = reading?.min;
         const max = reading?.max;
@@ -614,7 +681,7 @@ export default function Home() {
             {valuePosition !== null && value !== null && value !== undefined && Number.isFinite(value) && <span className="tag-scale-value" style={{ top: `${valuePosition}%` }}>{formatFloat(value, unit)}</span>}
           </div>
         </div> : null}
-        <TrendChart points={dialog.kind === "gauge" ? trendHistory[gaugeIndices[dialog.field]] ?? [] : trendHistory[indices[dialog.field]] ?? []} unit={reading?.unit ?? ""}
+        <TrendChart points={dialog.kind === "gauge" ? trendHistory[gaugeIndices[dialog.field]] ?? [] : dialog.kind === "progress" ? trendHistory[progressIndices[dialog.field]] ?? [] : trendHistory[indices[dialog.field]] ?? []} unit={reading?.unit ?? ""}
           thresholds={[{ label: "HH", value: hh }, { label: "H", value: h }, { label: "L", value: l }, { label: "LL", value: ll }]} />
         </div>;
       })()}
@@ -623,23 +690,26 @@ export default function Home() {
           onChange={(event) => setDialogs((current) => current.map((item) => item.id === dialog.id ? { ...item, choice: event.target.value } : item))}
           onKeyDown={(event) => { if (event.key === "Enter") changeTag(dialog); }} />
         <button className="primary" onClick={() => changeTag(dialog)}>Выбрать</button>
-        {dialog.kind !== "gauge" && <button className="delete-sensor" onClick={() => setConfirmDeleteDialog(dialog.id)}>Удалить датчик</button>}
+        {dialog.kind !== "gauge" && dialog.kind !== "progress" && <button className="delete-sensor" onClick={() => setConfirmDeleteDialog(dialog.id)}>Удалить датчик</button>}
         {dialog.kind === "gauge" && <button className="delete-sensor" onClick={() => setConfirmDeleteGaugeField(dialog.field)}>Удалить прибор</button>}
+        {dialog.kind === "progress" && <button className="delete-sensor" onClick={() => setConfirmDeleteProgressField(dialog.field)}>Удалить бар</button>}
       </div>
     </section>)}
-    {screen === "main" && (confirmDeleteDialog !== null || confirmDeleteGaugeField !== null) && <div className="confirm-backdrop">
+    {screen === "main" && (confirmDeleteDialog !== null || confirmDeleteGaugeField !== null || confirmDeleteProgressField !== null) && <div className="confirm-backdrop">
       <section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-delete-title">
-        <h2 id="confirm-delete-title">{confirmDeleteGaugeField !== null ? "Удалить прибор?" : "А ты подумал?"}</h2>
+        <h2 id="confirm-delete-title">{confirmDeleteGaugeField !== null ? "Удалить прибор?" : confirmDeleteProgressField !== null ? "Удалить бар?" : "А ты подумал?"}</h2>
         <div className="actions">
-          <button onClick={() => { setConfirmDeleteDialog(null); setConfirmDeleteGaugeField(null); }}>Отмена</button>
+          <button onClick={() => { setConfirmDeleteDialog(null); setConfirmDeleteGaugeField(null); setConfirmDeleteProgressField(null); }}>Отмена</button>
           <button className="delete-sensor" onClick={() => {
             if (confirmDeleteGaugeField !== null) removeGaugeField(confirmDeleteGaugeField);
+            else if (confirmDeleteProgressField !== null) removeProgressField(confirmDeleteProgressField);
             else {
               const dialog = dialogs.find((item) => item.id === confirmDeleteDialog);
               if (dialog) removeField(dialog);
             }
             setConfirmDeleteDialog(null);
             setConfirmDeleteGaugeField(null);
+            setConfirmDeleteProgressField(null);
           }}>Удалить</button>
         </div>
       </section>

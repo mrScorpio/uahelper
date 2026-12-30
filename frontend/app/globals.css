@@ -101,6 +101,15 @@ html, body { margin: 0; min-height: 100%; font-family: Arial, sans-serif; }
 .sensor-list-item input { width: 18px; height: 18px; margin: 0; accent-color: #176ca9; }
 .sensor-list-item span { overflow-wrap: anywhere; }
 .sensor-list-empty { margin: 8px 0; color: #5c6872; }
+.progress-panel { z-index: 5; display: flex; flex: none; align-items: stretch; justify-content: flex-start; gap: 8px; width: 100%; height: 14vh; max-height: 16vh; padding: 8px; overflow: auto; border: 1px solid #2878b9; border-radius: 8px; background: rgba(255,255,255,.4); box-shadow: 0 2px 9px #0005; }
+.progress-card { position: relative; display: flex; flex: 0 0 60px; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding: 4px; border: 0; border-radius: 5px; background: transparent; color: #17212b; cursor: pointer; }
+.progress-card:hover { background: transparent; }
+.progress-name { position: absolute; z-index: 1; right: 1px; bottom: 2px; left: 1px; overflow: hidden; color: #34495e; font-size: clamp(8px, 1vh, 11px); text-align: center; text-overflow: ellipsis; text-shadow: 0 0 2px white, 0 0 4px white; white-space: nowrap; }
+.progress-track { position: relative; flex: 1; width: 100%; min-height: 0; margin: 0; overflow: hidden; border: 1px solid #2878b9; border-radius: 3px; background: #e6f1f8; }
+.progress-fill { position: absolute; right: 0; bottom: 0; left: 0; background: linear-gradient(0deg, #2878b9, #80b9dc); transition: height .25s ease; }
+.progress-reading { position: absolute; z-index: 1; top: 50%; left: 50%; display: flex; max-width: 100%; flex-direction: column; align-items: center; transform: translate(-50%, -50%); color: #17212b; text-shadow: 0 0 2px white, 0 0 4px white; }
+.progress-value { max-width: 100%; overflow: hidden; font-size: clamp(10px, 1.3vh, 14px); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.progress-unit { max-width: 100%; overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .gauge-panel { z-index: 5; display: flex; flex: none; align-items: stretch; gap: 8px; width: 100%; height: 22vh; max-height: 25vh; padding: 8px; overflow: auto; border: 1px solid #2878b9; border-radius: 8px; background: rgba(255,255,255,.4); box-shadow: 0 2px 9px #0005; }
 .gauge { position: relative; display: flex; flex: 1 0 130px; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding: 4px 8px; border: 0; border-radius: 5px; background: rgba(255,255,255,.7); color: #17212b; cursor: pointer; }
 .gauge:hover { background: rgba(229,241,250,.7); }
@@ -119,4 +128,11 @@ html, body { margin: 0; min-height: 100%; font-family: Arial, sans-serif; }
   .base-area { width: min(100%, 123.0769vh); max-height: 100vh; }
   .gauge-panel { flex-direction: column; width: clamp(150px, 19vw, 240px); height: 100%; max-height: none; }
   .gauge { flex: 1 0 110px; width: 100%; }
+  .progress-panel { flex-direction: column; width: clamp(80px, 11vw, 140px); height: 100%; max-height: none; }
+  .progress-card { flex: 0 0 100px; width: 100%; }
+  .main-layout:has(.progress-panel) .base-area { width: min(calc(100vw - clamp(80px, 11vw, 140px)), 123.0769vh); }
+  .main-layout:has(.progress-panel):has(.gauge-panel) .base-area { width: min(calc(100vw - clamp(150px, 19vw, 240px) - clamp(80px, 11vw, 140px)), 123.0769vh); }
+}
+@media (orientation: portrait) {
+  .main-layout:has(.progress-panel):has(.gauge-panel) .base-area { width: min(100%, 78.7692vh); }
 }

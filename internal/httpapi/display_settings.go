@@ -17,9 +17,10 @@ type displayPosition struct {
 }
 
 type displaySettings struct {
-	Indices      []int             `json:"indices"`
-	Positions    []displayPosition `json:"positions"`
-	GaugeIndices []int             `json:"gaugeIndices"`
+	Indices         []int             `json:"indices"`
+	Positions       []displayPosition `json:"positions"`
+	GaugeIndices    []int             `json:"gaugeIndices"`
+	ProgressIndices []int             `json:"progressIndices"`
 }
 
 type displaySettingsStore struct {
@@ -63,6 +64,14 @@ func validateDisplaySettings(settings displaySettings) error {
 	}
 	if len(settings.GaugeIndices) > maxDisplayFields {
 		return errors.New("gauge indices must contain at most 100 items")
+	}
+	if len(settings.ProgressIndices) > maxDisplayFields {
+		return errors.New("progress indices must contain at most 100 items")
+	}
+	for _, index := range settings.ProgressIndices {
+		if index < 0 {
+			return errors.New("progress tag indices must be non-negative")
+		}
 	}
 	for _, index := range settings.GaugeIndices {
 		if index < 0 {
@@ -116,8 +125,9 @@ func (s *displaySettingsStore) save(settings displaySettings) error {
 
 func cloneDisplaySettings(settings displaySettings) displaySettings {
 	return displaySettings{
-		Indices:      append([]int(nil), settings.Indices...),
-		Positions:    append([]displayPosition(nil), settings.Positions...),
-		GaugeIndices: append([]int(nil), settings.GaugeIndices...),
+		Indices:         append([]int(nil), settings.Indices...),
+		Positions:       append([]displayPosition(nil), settings.Positions...),
+		GaugeIndices:    append([]int(nil), settings.GaugeIndices...),
+		ProgressIndices: append([]int(nil), settings.ProgressIndices...),
 	}
 }
