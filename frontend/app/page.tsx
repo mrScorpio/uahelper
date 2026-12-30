@@ -27,6 +27,7 @@ export default function Home() {
   const dialogResizeStarts = useRef(new Map<number, DialogResize>());
   const screenSwipeStart = useRef<ScreenSwipe | null>(null);
   const sensorClickTimer = useRef<number | null>(null);
+  const gaugeClickTimer = useRef<number | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
   const [indices, setIndices] = useState(Array.from({ length: fieldCount }, (_, i) => i));
   const [gaugeIndices, setGaugeIndices] = useState<number[]>([]);
@@ -38,6 +39,7 @@ export default function Home() {
   const [dialogs, setDialogs] = useState<TagDialog[]>([]);
   const [scaleHeights, setScaleHeights] = useState<Record<number, number>>({});
   const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
+  const [confirmDeleteGaugeField, setConfirmDeleteGaugeField] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [screen, setScreen] = useState<"main" | "trend">("main");
@@ -86,6 +88,7 @@ export default function Home() {
 
   useEffect(() => () => {
     if (sensorClickTimer.current !== null) window.clearTimeout(sensorClickTimer.current);
+    if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
   }, []);
 
   useEffect(() => {
@@ -271,11 +274,18 @@ export default function Home() {
     }]);
   };
 
-  const openGaugeDialog = (field: number, event: React.MouseEvent<HTMLElement>) => {
+  const openGaugeDialog = (field: number, x: number, y: number) => {
     const index = gaugeIndices[field];
     const tag = tags.find((item) => item.index === index);
     const id = nextDialogID.current++;
-    setDialogs((current) => [...current, { id, field, kind: "gauge", description: tag?.description ?? "", position: { x: event.clientX + 12, y: event.clientY + 12 }, choice: String(index) }]);
+    setDialogs((current) => [...current, { id, field, kind: "gauge", description: tag?.description ?? "", position: { x: x + 12, y: y + 12 }, choice: String(index) }]);
+  };
+
+  const removeGaugeField = (field: number) => {
+    setGaugeIndices((current) => current.filter((_, index) => index !== field));
+    setDialogs((current) => current
+      .filter((dialog) => dialog.kind !== "gauge" || dialog.field !== field)
+      .map((dialog) => dialog.kind === "gauge" && dialog.field > field ? { ...dialog, field: dialog.field - 1 } : dialog));
   };
 
   const addTrendSeries = (field: number) => {
@@ -453,7 +463,26 @@ export default function Home() {
           const point = (radius: number, degrees: number) => ({ x: 80 + radius * Math.cos(degrees * Math.PI / 180), y: 55 + radius * Math.sin(degrees * Math.PI / 180) });
           const minLabel = point(53, 135);
           const maxLabel = point(53, 405);
-          return <button className="gauge" type="button" key={`${field}-${index}`} onClick={(event) => openGaugeDialog(field, event)} aria-label={`${gaugeName}: ${reading?.value ?? "нет данных"} ${reading?.unit ?? ""}`}>
+          return <button className="gauge" type="button" key={`${field}-${index}`} aria-label={`${gaugeName}: ${reading?.value ?? "нет данных"} ${reading?.unit ?? ""}`}
+            onClick={(event) => {
+              if (event.detail > 1) {
+                if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
+                gaugeClickTimer.current = null;
+                return;
+              }
+              if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
+              const x = event.clientX; const y = event.clientY;
+              gaugeClickTimer.current = window.setTimeout(() => {
+                openGaugeDialog(field, x, y);
+                gaugeClickTimer.current = null;
+              }, 350);
+            }}
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
+              gaugeClickTimer.current = null;
+              setConfirmDeleteGaugeField(field);
+            }}>
             <svg viewBox="0 0 160 100" role="img" aria-hidden="true">
               <path className="gauge-arc" d="M 50.3 84.7 A 42 42 0 1 1 109.7 84.7" />
               {Array.from({ length: 11 }, (_, tick) => {
@@ -584,15 +613,19 @@ export default function Home() {
         {dialog.kind !== "gauge" && <button className="delete-sensor" onClick={() => setConfirmDeleteDialog(dialog.id)}>Удалить датчик</button>}
       </div>
     </section>)}
-    {screen === "main" && confirmDeleteDialog !== null && <div className="confirm-backdrop">
+    {screen === "main" && (confirmDeleteDialog !== null || confirmDeleteGaugeField !== null) && <div className="confirm-backdrop">
       <section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-delete-title">
-        <h2 id="confirm-delete-title">А ты подумал?</h2>
+        <h2 id="confirm-delete-title">{confirmDeleteGaugeField !== null ? "Удалить прибор?" : "А ты подумал?"}</h2>
         <div className="actions">
-          <button onClick={() => setConfirmDeleteDialog(null)}>Отмена</button>
+          <button onClick={() => { setConfirmDeleteDialog(null); setConfirmDeleteGaugeField(null); }}>Отмена</button>
           <button className="delete-sensor" onClick={() => {
-            const dialog = dialogs.find((item) => item.id === confirmDeleteDialog);
-            if (dialog) removeField(dialog);
+            if (confirmDeleteGaugeField !== null) removeGaugeField(confirmDeleteGaugeField);
+            else {
+              const dialog = dialogs.find((item) => item.id === confirmDeleteDialog);
+              if (dialog) removeField(dialog);
+            }
             setConfirmDeleteDialog(null);
+            setConfirmDeleteGaugeField(null);
           }}>Удалить</button>
         </div>
       </section>
