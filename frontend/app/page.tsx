@@ -7,7 +7,7 @@ import { formatFloat } from "./formatFloat";
 type Tag = { index: number; name: string; description: string; unit: string };
 type Reading = { index: number; name: string; value: number | null; unit: string; max: number | null; min: number | null; hh: number | null; ll: number | null; h: number | null; l: number | null };
 type Position = { x: number; y: number };
-type TagDialog = { id: number; field: number; description: string; position: Position; size?: { width: number; height: number }; choice: string };
+type TagDialog = { id: number; field: number; kind?: "sensor" | "gauge"; description: string; position: Position; size?: { width: number; height: number }; choice: string };
 type TrendPoint = { time: number; value: number };
 type DialogResize = { x: number; y: number; left: number; top: number; width: number; height: number; handle: string };
 type ScreenSwipe = { pointerId: number; x: number; y: number };
@@ -15,6 +15,7 @@ type ScreenSwipe = { pointerId: number; x: number; y: number };
 const fieldCount = 10;
 const defaultPositions = Array.from({ length: fieldCount }, (_, i) => ({ x: 0.025, y: 0.025 + i * 0.09 }));
 const flamePositions = [270, 390, 510, 840, 960];
+const formatGaugeValue = (value: number, unit: string) => unit.trim() === "об/мин" ? (value / 1000).toFixed(0) : formatFloat(value, unit);
 
 export default function Home() {
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -26,15 +27,19 @@ export default function Home() {
   const dialogResizeStarts = useRef(new Map<number, DialogResize>());
   const screenSwipeStart = useRef<ScreenSwipe | null>(null);
   const sensorClickTimer = useRef<number | null>(null);
+  const gaugeClickTimer = useRef<number | null>(null);
   const [tags, setTags] = useState<Tag[]>([]);
   const [indices, setIndices] = useState(Array.from({ length: fieldCount }, (_, i) => i));
+  const [gaugeIndices, setGaugeIndices] = useState<number[]>([]);
   const [positions, setPositions] = useState(defaultPositions);
   const [readings, setReadings] = useState<Array<Reading | null>>(Array(fieldCount).fill(null));
+  const [gaugeReadings, setGaugeReadings] = useState<Record<number, Reading>>({});
   const [trendHistory, setTrendHistory] = useState<Record<number, TrendPoint[]>>({});
   const [tagNames, setTagNames] = useState<Record<number, string>>({});
   const [dialogs, setDialogs] = useState<TagDialog[]>([]);
   const [scaleHeights, setScaleHeights] = useState<Record<number, number>>({});
   const [confirmDeleteDialog, setConfirmDeleteDialog] = useState<number | null>(null);
+  const [confirmDeleteGaugeField, setConfirmDeleteGaugeField] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [screen, setScreen] = useState<"main" | "trend">("main");
@@ -83,6 +88,7 @@ export default function Home() {
 
   useEffect(() => () => {
     if (sensorClickTimer.current !== null) window.clearTimeout(sensorClickTimer.current);
+    if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
   }, []);
 
   useEffect(() => {
@@ -95,13 +101,14 @@ export default function Home() {
       try {
         const response = await fetch("/api/display-settings", { cache: "no-store" });
         if (!response.ok) throw new Error(`API returned ${response.status}`);
-        const settings = await response.json() as { indices: number[]; positions: Position[] };
+        const settings = await response.json() as { indices: number[]; positions: Position[]; gaugeIndices?: number[] };
         if (!Array.isArray(settings.indices) || !Array.isArray(settings.positions) || settings.indices.length === 0 || settings.indices.length !== settings.positions.length) throw new Error("Invalid display settings");
         const serialized = JSON.stringify(settings);
         if (!cancelled && !localSettingsChanged.current && serialized !== serverSettings.current) {
           serverSettings.current = serialized;
           setIndices(settings.indices);
           setPositions(settings.positions);
+          setGaugeIndices(settings.gaugeIndices ?? []);
         }
         if (!cancelled) setSettingsLoaded(true);
       } catch (reason: unknown) {
@@ -115,7 +122,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!settingsLoaded) return;
-    const settings = { indices, positions };
+    const settings = { indices, positions, gaugeIndices };
     const serialized = JSON.stringify(settings);
     if (serialized === serverSettings.current) return;
     localSettingsChanged.current = true;
@@ -129,7 +136,7 @@ export default function Home() {
           });
           if (!response.ok) throw new Error(`API returned ${response.status}`);
           serverSettings.current = serialized;
-          if (JSON.stringify({ indices, positions }) === serialized) localSettingsChanged.current = false;
+          if (JSON.stringify({ indices, positions, gaugeIndices }) === serialized) localSettingsChanged.current = false;
           setError("");
         } catch (reason: unknown) {
           setError(String(reason));
@@ -137,7 +144,7 @@ export default function Home() {
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [indices, positions, settingsLoaded]);
+  }, [indices, positions, gaugeIndices, settingsLoaded]);
 
   useEffect(() => {
     let cancelled = false;
@@ -161,6 +168,33 @@ export default function Home() {
     }).catch((reason: unknown) => { if (!cancelled) setError(String(reason)); });
     return () => { cancelled = true; };
   }, [indices]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const update = () => Promise.all([...new Set(gaugeIndices)].map((index) =>
+      fetch(`/api/tags/${index}`, { cache: "no-store" }).then(async (response) => {
+        if (!response.ok) throw new Error(`API returned ${response.status}`);
+        return response.json() as Promise<Reading>;
+      })
+    )).then((items) => {
+      if (!cancelled) {
+        const time = Date.now();
+        setGaugeReadings(Object.fromEntries(items.map((item) => [item.index, item])));
+        setTrendHistory((current) => {
+          const next = { ...current };
+          items.forEach((reading) => {
+            if (reading.value === null || reading.value === undefined || !Number.isFinite(reading.value)) return;
+            next[reading.index] = [...(next[reading.index] ?? []), { time, value: reading.value }].slice(-3600);
+          });
+          return next;
+        });
+      }
+    }).catch((reason: unknown) => { if (!cancelled) setError(String(reason)); });
+    if (gaugeIndices.length) void update();
+    else setGaugeReadings({});
+    const timer = window.setInterval(() => { if (gaugeIndices.length) void update(); }, 1000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [gaugeIndices]);
 
   useEffect(() => {
     let cancelled = false;
@@ -220,7 +254,8 @@ export default function Home() {
   const changeTag = (dialog: TagDialog) => {
     const next = Number(dialog.choice);
     if (Number.isInteger(next) && tags.some((tag) => tag.index === next)) {
-      setIndices((current) => current.map((value, i) => i === dialog.field ? next : value));
+      if (dialog.kind === "gauge") setGaugeIndices((current) => current.map((value, i) => i === dialog.field ? next : value));
+      else setIndices((current) => current.map((value, i) => i === dialog.field ? next : value));
       closeDialog(dialog.id);
     }
   };
@@ -243,14 +278,28 @@ export default function Home() {
     setDialogs((current) => [...current, {
       id,
       field,
+      kind: "sensor",
       description: tags.find((tag) => tag.index === trendIndex)?.description ?? "",
       position: { x: x + 12, y: y + 12 },
       choice: String(trendIndex),
     }]);
   };
 
-  const addTrendSeries = (field: number) => {
-    const trendIndex = indices[field];
+  const openGaugeDialog = (field: number, x: number, y: number) => {
+    const index = gaugeIndices[field];
+    const tag = tags.find((item) => item.index === index);
+    const id = nextDialogID.current++;
+    setDialogs((current) => [...current, { id, field, kind: "gauge", description: tag?.description ?? "", position: { x: x + 12, y: y + 12 }, choice: String(index) }]);
+  };
+
+  const removeGaugeField = (field: number) => {
+    setGaugeIndices((current) => current.filter((_, index) => index !== field));
+    setDialogs((current) => current
+      .filter((dialog) => dialog.kind !== "gauge" || dialog.field !== field)
+      .map((dialog) => dialog.kind === "gauge" && dialog.field > field ? { ...dialog, field: dialog.field - 1 } : dialog));
+  };
+
+  const addTrendTag = (trendIndex: number) => {
     const initialIndex = trendTagIndex !== null && indices.includes(trendTagIndex) ? trendTagIndex : indices[0];
     setTrendTagIndex(trendIndex);
     setTrendTagIndices((current) => [...new Set([...(current ?? [initialIndex]), trendIndex])]);
@@ -266,6 +315,12 @@ export default function Home() {
   const addField = () => {
     setIndices((current) => [...current, 0]);
     setPositions((current) => [...current, { x: 0.025, y: 0.025 + (current.length % 10) * 0.09 }]);
+    setMenuOpen(false);
+  };
+
+  const addGauge = () => {
+    const initialIndex = tags[0]?.index ?? 0;
+    setGaugeIndices((current) => [...current, initialIndex]);
     setMenuOpen(false);
   };
 
@@ -357,6 +412,7 @@ export default function Home() {
         {menuOpen && <div className="menu-items" role="menu">
           {screen === "main" ? <>
             <button type="button" role="menuitem" onClick={addField}>Добавить датчик</button>
+            <button type="button" role="menuitem" onClick={addGauge}>Добавить прибор</button>
             <button type="button" role="switch" aria-checked={animationEnabled} onClick={() => setAnimationEnabled((enabled) => !enabled)}>Анимация: {animationEnabled ? "вкл" : "выкл"}</button>
             <button type="button" role="menuitem" onClick={() => { setScreen("trend"); setMenuOpen(false); }}>Тренд</button>
           </> : <button type="button" role="menuitem" onClick={() => { setScreen("main"); setMenuOpen(false); }}>Основная форма</button>}
@@ -364,7 +420,8 @@ export default function Home() {
           <button type="button" role="menuitem" onClick={enterFullscreen}>Фуллскрин</button>
         </div>}
       </div>
-      {screen === "main" ? <div className={`base-area${animationEnabled ? "" : " animation-disabled"}`} ref={canvasRef}>
+      {screen === "main" ? <div className="main-layout">
+      <div className={`base-area${animationEnabled ? "" : " animation-disabled"}`} ref={canvasRef}>
       <div className="flame-layer" aria-hidden="true">
         {flamePositions.map((y) => <div key={y} className="flame" style={{ top: `${y / 1040 * 100}%` }} />)}
       </div>
@@ -394,13 +451,73 @@ export default function Home() {
           event.stopPropagation();
           if (sensorClickTimer.current !== null) window.clearTimeout(sensorClickTimer.current);
           sensorClickTimer.current = null;
-          addTrendSeries(field);
+          addTrendTag(indices[field]);
         }}>
         <span className="value-field-name">{tagNames[indices[field]] ?? ""}</span>
         {(trendTagIndices ?? [visibleTrendTagIndex]).includes(indices[field]) && <span className="value-field-trend-indicator" aria-label="Отображается на общем тренде">+</span>}
         <span>{readings[field]?.value === null || readings[field]?.value === undefined ? "—" : formatFloat(readings[field].value, readings[field].unit)}</span>
         {readings[field]?.unit && <small>{readings[field]?.unit}</small>}
       </div>)}
+      </div>
+      {gaugeIndices.length > 0 && <section className="gauge-panel" aria-label="Панель приборов">
+        {gaugeIndices.map((index, field) => {
+          const reading = gaugeReadings[index];
+          const tag = tags.find((item) => item.index === index);
+          const gaugeName = tag?.name || tag?.description || `Датчик ${index}`;
+          const shortGaugeName = gaugeName.length > 24 ? `${gaugeName.slice(0, 23)}…` : gaugeName;
+          const minimum = Number.isFinite(reading?.min) ? reading.min as number : 0;
+          const maximum = Number.isFinite(reading?.max) && (reading?.max as number) > minimum ? reading?.max as number : minimum + 100;
+          const current = reading?.value ?? minimum;
+          const ratio = Math.max(0, Math.min(1, (current - minimum) / (maximum - minimum)));
+          const angle = 135 + ratio * 270;
+          const point = (radius: number, degrees: number) => ({ x: 80 + radius * Math.cos(degrees * Math.PI / 180), y: 55 + radius * Math.sin(degrees * Math.PI / 180) });
+          const minLabel = point(53, 135);
+          const maxLabel = point(53, 405);
+          return <button className="gauge" type="button" key={`${field}-${index}`} aria-label={`${gaugeName}: ${reading?.value ?? "нет данных"} ${reading?.unit ?? ""}`}
+            onClick={(event) => {
+              if (event.detail > 1) {
+                if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
+                gaugeClickTimer.current = null;
+                return;
+              }
+              if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
+              const x = event.clientX; const y = event.clientY;
+              gaugeClickTimer.current = window.setTimeout(() => {
+                openGaugeDialog(field, x, y);
+                gaugeClickTimer.current = null;
+              }, 350);
+            }}
+            onDoubleClick={(event) => {
+              event.stopPropagation();
+              if (gaugeClickTimer.current !== null) window.clearTimeout(gaugeClickTimer.current);
+              gaugeClickTimer.current = null;
+              addTrendTag(index);
+            }}>
+            {(trendTagIndices ?? [visibleTrendTagIndex]).includes(index) && <span className="value-field-trend-indicator" aria-label="Отображается на общем тренде">+</span>}
+            <svg viewBox="0 0 160 100" role="img" aria-hidden="true">
+              <path className="gauge-arc" d="M 50.3 84.7 A 42 42 0 1 1 109.7 84.7" />
+              {Array.from({ length: 11 }, (_, tick) => {
+                const degrees = 135 + tick * 27;
+                const start = point(34, degrees); const end = point(42, degrees);
+                return <line key={tick} className="gauge-tick" x1={start.x} y1={start.y} x2={end.x} y2={end.y} />;
+              })}
+              {Array.from({ length: 4 }, (_, index) => (index + 1) / 5).map((step) => {
+                const position = point(53, 135 + step * 270);
+                return <text key={step} className="gauge-intermediate" x={position.x} y={position.y + 3}>
+                  {formatGaugeValue(minimum + (maximum - minimum) * step, reading?.unit ?? "")}
+                </text>;
+              })}
+              <line className="gauge-needle" x1="80" y1="55" x2={point(30, angle).x} y2={point(30, angle).y} />
+              <circle className="gauge-hub" cx="80" cy="55" r="4" />
+              <text className="gauge-current" x="80" y="43">{reading?.value === null || reading?.value === undefined ? "—" : formatGaugeValue(reading.value, reading.unit)}</text>
+              <text className="gauge-dial-name" x="80" y="75"><title>{gaugeName}</title>{shortGaugeName}</text>
+              {reading?.unit && <text className="gauge-dial-unit" x="80" y="87">{reading.unit}{reading.unit.trim() === "об/мин" ? " x1000" : ""}</text>}
+              <text className="gauge-min" x={minLabel.x} y={minLabel.y + 3}>{formatGaugeValue(minimum, reading?.unit ?? "")}</text>
+              <text className="gauge-max" x={maxLabel.x} y={maxLabel.y + 3}>{formatGaugeValue(maximum, reading?.unit ?? "")}</text>
+            </svg>
+          </button>;
+        })}
+      </section>}
       </div> : <div className="trend-screen">
         <TrendChart lines={visibleTrendLines} interactiveTimeline timelineState={trendTimelineState} onTimelineStateChange={setTrendTimelineState} />
       </div>}
@@ -438,7 +555,7 @@ export default function Home() {
           onClick={(event) => { event.stopPropagation(); closeDialog(dialog.id); }}>×</button>
       </div>
       {(() => {
-        const reading = readings[dialog.field];
+        const reading = dialog.kind === "gauge" ? gaugeReadings[gaugeIndices[dialog.field]] : readings[dialog.field];
         const unit = reading?.unit ?? "";
         const min = reading?.min;
         const max = reading?.max;
@@ -495,7 +612,7 @@ export default function Home() {
             {valuePosition !== null && value !== null && value !== undefined && Number.isFinite(value) && <span className="tag-scale-value" style={{ top: `${valuePosition}%` }}>{formatFloat(value, unit)}</span>}
           </div>
         </div> : null}
-        <TrendChart points={trendHistory[indices[dialog.field]] ?? []} unit={readings[dialog.field]?.unit ?? ""}
+        <TrendChart points={dialog.kind === "gauge" ? trendHistory[gaugeIndices[dialog.field]] ?? [] : trendHistory[indices[dialog.field]] ?? []} unit={reading?.unit ?? ""}
           thresholds={[{ label: "HH", value: hh }, { label: "H", value: h }, { label: "L", value: l }, { label: "LL", value: ll }]} />
         </div>;
       })()}
@@ -504,18 +621,23 @@ export default function Home() {
           onChange={(event) => setDialogs((current) => current.map((item) => item.id === dialog.id ? { ...item, choice: event.target.value } : item))}
           onKeyDown={(event) => { if (event.key === "Enter") changeTag(dialog); }} />
         <button className="primary" onClick={() => changeTag(dialog)}>Выбрать</button>
-        <button className="delete-sensor" onClick={() => setConfirmDeleteDialog(dialog.id)}>Удалить датчик</button>
+        {dialog.kind !== "gauge" && <button className="delete-sensor" onClick={() => setConfirmDeleteDialog(dialog.id)}>Удалить датчик</button>}
+        {dialog.kind === "gauge" && <button className="delete-sensor" onClick={() => setConfirmDeleteGaugeField(dialog.field)}>Удалить прибор</button>}
       </div>
     </section>)}
-    {screen === "main" && confirmDeleteDialog !== null && <div className="confirm-backdrop">
+    {screen === "main" && (confirmDeleteDialog !== null || confirmDeleteGaugeField !== null) && <div className="confirm-backdrop">
       <section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-delete-title">
-        <h2 id="confirm-delete-title">А ты подумал?</h2>
+        <h2 id="confirm-delete-title">{confirmDeleteGaugeField !== null ? "Удалить прибор?" : "А ты подумал?"}</h2>
         <div className="actions">
-          <button onClick={() => setConfirmDeleteDialog(null)}>Отмена</button>
+          <button onClick={() => { setConfirmDeleteDialog(null); setConfirmDeleteGaugeField(null); }}>Отмена</button>
           <button className="delete-sensor" onClick={() => {
-            const dialog = dialogs.find((item) => item.id === confirmDeleteDialog);
-            if (dialog) removeField(dialog);
+            if (confirmDeleteGaugeField !== null) removeGaugeField(confirmDeleteGaugeField);
+            else {
+              const dialog = dialogs.find((item) => item.id === confirmDeleteDialog);
+              if (dialog) removeField(dialog);
+            }
             setConfirmDeleteDialog(null);
+            setConfirmDeleteGaugeField(null);
           }}>Удалить</button>
         </div>
       </section>
