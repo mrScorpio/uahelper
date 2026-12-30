@@ -416,6 +416,8 @@ export default function Home() {
             <button type="button" role="switch" aria-checked={animationEnabled} onClick={() => setAnimationEnabled((enabled) => !enabled)}>Анимация: {animationEnabled ? "вкл" : "выкл"}</button>
             <button type="button" role="menuitem" onClick={() => { setScreen("trend"); setMenuOpen(false); }}>Тренд</button>
           </> : <button type="button" role="menuitem" onClick={() => { setScreen("main"); setMenuOpen(false); }}>Основная форма</button>}
+          <a href="https://ingcgt.ru/trends" role="menuitem">Тренды</a>
+          <a href="https://ingc.ru" role="menuitem">О нас</a>
           <button type="button" role="menuitem" onClick={() => { setListOpen(true); setMenuOpen(false); }}>Список</button>
           <button type="button" role="menuitem" onClick={enterFullscreen}>Фуллскрин</button>
         </div>}
