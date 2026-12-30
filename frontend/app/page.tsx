@@ -493,9 +493,28 @@ export default function Home() {
           const tag = tags.find((item) => item.index === index);
           const progressName = tag?.name || tag?.description || `Датчик ${index}`;
           const minimum = Number.isFinite(reading?.min) ? reading.min as number : 0;
-          const maximum = Number.isFinite(reading?.max) && (reading?.max as number) > minimum ? reading.max as number : minimum + 100;
+          const upperLimit = reading?.hh && Number.isFinite(reading.hh)
+            ? reading.hh
+            : reading?.h && Number.isFinite(reading.h)
+              ? reading.h
+              : reading?.max;
+          const calculatedMaximum = upperLimit !== null && upperLimit !== undefined && Number.isFinite(upperLimit)
+            ? upperLimit + upperLimit / 10
+            : reading?.max;
+          const maximum = Number.isFinite(calculatedMaximum) && (calculatedMaximum as number) > minimum ? calculatedMaximum as number : minimum + 100;
           const value = reading?.value;
           const ratio = value === null || value === undefined ? 0 : Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
+          const hasHH = reading?.hh !== null && reading?.hh !== undefined && reading.hh !== 0 && Number.isFinite(reading.hh);
+          const hasH = reading?.h !== null && reading?.h !== undefined && reading.h !== 0 && Number.isFinite(reading.h);
+          const hasLL = reading?.ll !== null && reading?.ll !== undefined && reading.ll !== 0 && Number.isFinite(reading.ll);
+          const hasL = reading?.l !== null && reading?.l !== undefined && reading.l !== 0 && Number.isFinite(reading.l);
+          const fillColor = value !== null && value !== undefined && hasHH && value > reading.hh!
+            ? "#c62828"
+            : value !== null && value !== undefined && hasLL && value < reading.ll!
+              ? "#c62828"
+              : value !== null && value !== undefined && ((hasH && value > reading.h!) || (hasL && value < reading.l!))
+                ? "#fbc02d"
+                : "#43a047";
           const limitPosition = (limit: number) => `${Math.max(1, Math.min(99, 100 - (limit - minimum) / (maximum - minimum) * 100))}%`;
           return <button className="progress-card" type="button" key={`${field}-${index}`} aria-label={`${progressName}: ${value ?? "нет данных"} ${reading?.unit ?? ""}`}
             onClick={(event) => {
@@ -519,7 +538,7 @@ export default function Home() {
             }}>
             {(trendTagIndices ?? [visibleTrendTagIndex]).includes(index) && <span className="value-field-trend-indicator" aria-label="Отображается на общем тренде">+</span>}
             <span className="progress-track" aria-hidden="true">
-              <span className="progress-fill" style={{ height: `${ratio * 100}%` }} />
+              <span className="progress-fill" style={{ height: `${ratio * 100}%`, background: fillColor }} />
               {reading && reading.hh !== null && reading.hh !== undefined && reading.hh !== 0 && Number.isFinite(reading.hh) && <span className="progress-limit" style={{ top: limitPosition(reading.hh) }}><span className="progress-limit-label">{formatFloat(reading.hh, reading.unit)}</span></span>}
               {reading && reading.ll !== null && reading.ll !== undefined && reading.ll !== 0 && Number.isFinite(reading.ll) && <span className="progress-limit" style={{ top: limitPosition(reading.ll) }}><span className="progress-limit-label">{formatFloat(reading.ll, reading.unit)}</span></span>}
               {reading && reading.h !== null && reading.h !== undefined && reading.h !== 0 && Number.isFinite(reading.h) && <span className="progress-limit progress-limit-warning" style={{ top: limitPosition(reading.h) }}><span className="progress-limit-label">{formatFloat(reading.h, reading.unit)}</span></span>}

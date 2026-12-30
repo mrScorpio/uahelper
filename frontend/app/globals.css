@@ -101,7 +101,7 @@ html, body { margin: 0; min-height: 100%; font-family: Arial, sans-serif; }
 .sensor-list-item input { width: 18px; height: 18px; margin: 0; accent-color: #176ca9; }
 .sensor-list-item span { overflow-wrap: anywhere; }
 .sensor-list-empty { margin: 8px 0; color: #5c6872; }
-.progress-panel { z-index: 5; display: flex; flex: none; align-items: stretch; justify-content: flex-start; gap: 8px; width: 100%; height: 14vh; max-height: 16vh; padding: 8px; overflow: auto; border: 1px solid #2878b9; border-radius: 8px; background: rgba(255,255,255,.4); box-shadow: 0 2px 9px #0005; }
+.progress-panel { z-index: 5; display: flex; flex: none; align-items: stretch; justify-content: flex-start; gap: 8px; width: 100%; height: 14vh; max-height: 16vh; padding: 8px; overflow: auto; border: 1px solid #2878b9; border-radius: 8px; background: rgba(255,255,255,.1); box-shadow: 0 2px 9px #0005; }
 .progress-card { position: relative; display: flex; flex: 0 0 60px; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding: 4px; border: 0; border-radius: 5px; background: transparent; color: #17212b; cursor: pointer; }
 .progress-card:hover { background: transparent; }
 .progress-name { position: absolute; z-index: 1; right: 1px; bottom: 2px; left: 1px; overflow: hidden; color: #34495e; font-size: clamp(8px, 1vh, 11px); text-align: center; text-overflow: ellipsis; text-shadow: 0 0 2px white, 0 0 4px white; white-space: nowrap; }
